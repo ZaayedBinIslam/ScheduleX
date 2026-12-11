@@ -3,8 +3,8 @@ import { db } from "@/lib/db";
 import type { Project, Timetable } from "./types";
 import {
   computeProjectSummaryMeta,
-  isValidSummaryStats,
   parseMongoDate,
+  parseSummaryStats,
   saveProjectSummaryMeta,
   type ProjectSummary,
   type ProjectSummaryStats,
@@ -81,7 +81,7 @@ export async function listProjects(userId: string): Promise<ProjectSummary[]> {
 
   const docs = Array.isArray(raw) ? (raw as unknown as RawProjectMetaDoc[]) : [];
   const missingIds = docs
-    .filter((d) => !isValidSummaryStats(d.summaryStats))
+    .filter((d) => !parseSummaryStats(d.summaryStats))
     .map((d) => String(d._id));
 
   const backfilled = new Map<
@@ -110,8 +110,9 @@ export async function listProjects(userId: string): Promise<ProjectSummary[]> {
   return docs.map((d) => {
     const id = String(d._id);
     const fallback = backfilled.get(id);
-    const stats: ProjectSummaryStats = isValidSummaryStats(d.summaryStats)
-      ? d.summaryStats
+    const parsedStats = parseSummaryStats(d.summaryStats);
+    const stats: ProjectSummaryStats = parsedStats
+      ? parsedStats
       : fallback?.summaryStats ?? {
           teachers: 0,
           subjects: 0,

@@ -1,9 +1,14 @@
 import type { Project, Teacher, TimetableEntry } from "@/lib/fet/types";
-import { expandStudentSet } from "@/lib/fet/resolve";
+import {
+  expandStudentSet,
+  roomName,
+  studentSetName,
+  teacherName,
+} from "@/lib/fet/resolve";
 
 export interface Conflict {
-  type: "teacher" | "student" | "room";
-  withActivityId: number;
+  type: "teacher" | "student" | "room" | "constraint" | "bounds";
+  withActivityId?: number;
   message: string;
 }
 
@@ -18,19 +23,26 @@ function expandedStudentIds(project: Project, ids: string[]): Set<string> {
   return out;
 }
 
+function setsIntersect(a: Set<string>, b: Set<string>): boolean {
+  for (const x of a) {
+    if (b.has(x)) return true;
+  }
+  return false;
+}
+
 export function entryMatchesStudentSet(
   project: Project,
   entryStudentIds: string[],
   targetSetId: string
 ): boolean {
   if (entryStudentIds.includes(targetSetId)) return true;
-  const targetLeaves = expandStudentSet(project, targetSetId);
+  const targetLeaves = expandedStudentIds(project, [targetSetId]);
   const entryLeaves = expandedStudentIds(project, entryStudentIds);
-  return targetLeaves.some((leaf) => entryLeaves.has(leaf));
+  return setsIntersect(targetLeaves, entryLeaves);
 }
 
 // Check whether moving/placing an entry at a given day/hour/room conflicts
-// with any OTHER entry in the timetable (for the same teacher/student/room).
+// with any OTHER entry in the timetable OR with active time/space constraints.
 export function findConflicts(
   project: Project,
   entry: TimetableEntry,
@@ -44,57 +56,213 @@ export function findConflicts(
   const startIdx = hourNames.indexOf(newHour);
   const endIdx = startIdx + entry.duration;
 
+  if (startIdx < 0 || endIdx > hourNames.length) {
+    return [
+      {
+        type: "bounds",
+        message: `Class #${entry.activityId} (${entry.subjectName || "Activity"}, ${entry.duration}h) does not fit starting at ${newDay} ${newHour}`,
+      },
+    ];
+  }
+
+  const occupiedHours = hourNames.slice(startIdx, endIdx);
+  const occupiedHourSet = new Set(occupiedHours);
   const entryStudents = expandedStudentIds(project, entry.studentIds);
 
   const slotsOverlap = (e: TimetableEntry): boolean => {
     const eStart = hourNames.indexOf(e.hour);
     const eEnd = eStart + e.duration;
-    return e.day === newDay && eStart < endIdx && startIdx < eEnd;
+    return e.day === newDay && eStart >= 0 && eStart < endIdx && startIdx < eEnd;
   };
 
   for (const other of entries) {
     if (other.activityId === entry.activityId) continue;
     if (!slotsOverlap(other)) continue;
 
-    // teacher conflict
-    const sharedTeacher = other.teacherIds.some((t) =>
+    // Teacher conflict
+    const sharedTeacherIds = other.teacherIds.filter((t) =>
       entry.teacherIds.includes(t)
     );
-    if (sharedTeacher) {
+    if (sharedTeacherIds.length > 0) {
+      const names = sharedTeacherIds.map((id) => teacherName(project, id)).join(", ");
       conflicts.push({
         type: "teacher",
         withActivityId: other.activityId,
-        message: `Teacher clash with activity #${other.activityId} (${other.subjectName})`,
+        message: `Teacher clash (${names}) with #${other.activityId} (${other.subjectName || "Class"})`,
       });
     }
 
-    // hierarchical student conflict
+    // Hierarchical student conflict (Year / Group / Subgroup)
     const otherStudents = expandedStudentIds(project, other.studentIds);
-    let sharedStudent = false;
-    for (const s of otherStudents) {
-      if (entryStudents.has(s)) {
-        sharedStudent = true;
-        break;
-      }
-    }
-    if (sharedStudent) {
+    if (setsIntersect(otherStudents, entryStudents)) {
+      const otherLabel = other.studentNames.length
+        ? ` — ${other.studentNames.join(", ")}`
+        : "";
       conflicts.push({
         type: "student",
         withActivityId: other.activityId,
-        message: `Student clash with activity #${other.activityId} (${other.subjectName})`,
+        message: `Student clash with #${other.activityId} (${other.subjectName || "Class"}${otherLabel})`,
       });
     }
 
-    // room conflict
+    // Room conflict
     if (newRoom && other.room && newRoom === other.room) {
       conflicts.push({
         type: "room",
         withActivityId: other.activityId,
-        message: `Room clash: ${newRoom} used by activity #${other.activityId} (${other.subjectName})`,
+        message: `Room clash: ${newRoom} is used by #${other.activityId} (${other.subjectName || "Class"})`,
       });
     }
   }
-  return conflicts;
+
+  // Active Time Constraints (BreakTimes, TeacherNotAvailable, StudentsSetNotAvailable, Preferred slots)
+  for (const c of project.timeConstraints ?? []) {
+    if (!c.active) continue;
+
+    if (c.type === "BreakTimes" && c.breakTimes?.length) {
+      for (const slot of c.breakTimes) {
+        if (slot.day === newDay && occupiedHourSet.has(slot.hour)) {
+          conflicts.push({
+            type: "constraint",
+            message: `Break period blocked at ${newDay} ${slot.hour}`,
+          });
+        }
+      }
+      continue;
+    }
+
+    if (
+      c.type === "TeacherNotAvailable" &&
+      c.teacherId &&
+      entry.teacherIds.includes(c.teacherId) &&
+      c.notAvailableTimes?.length
+    ) {
+      const tName = teacherName(project, c.teacherId);
+      for (const slot of c.notAvailableTimes) {
+        if (slot.day === newDay && occupiedHourSet.has(slot.hour)) {
+          conflicts.push({
+            type: "constraint",
+            message: `Teacher ${tName} is not available at ${newDay} ${slot.hour}`,
+          });
+        }
+      }
+      continue;
+    }
+
+    if (
+      c.type === "StudentsSetNotAvailable" &&
+      c.studentsSetId &&
+      c.notAvailableTimes?.length
+    ) {
+      const cStudents = expandedStudentIds(project, [c.studentsSetId]);
+      if (setsIntersect(cStudents, entryStudents)) {
+        const sName = studentSetName(project, c.studentsSetId);
+        for (const slot of c.notAvailableTimes) {
+          if (slot.day === newDay && occupiedHourSet.has(slot.hour)) {
+            conflicts.push({
+              type: "constraint",
+              message: `Students (${sName}) are not available at ${newDay} ${slot.hour}`,
+            });
+          }
+        }
+      }
+      continue;
+    }
+
+    if (
+      c.type === "ActivityPreferredStartingTime" &&
+      c.activityIds?.includes(entry.activityId) &&
+      c.preferredStartingTime
+    ) {
+      if (
+        c.preferredStartingTime.day !== newDay ||
+        c.preferredStartingTime.hour !== newHour
+      ) {
+        conflicts.push({
+          type: "constraint",
+          message: `Activity #${entry.activityId} is pinned to ${c.preferredStartingTime.day} ${c.preferredStartingTime.hour}`,
+        });
+      }
+      continue;
+    }
+
+    if (
+      c.type === "ActivityPreferredTimeSlots" &&
+      c.activityIds?.includes(entry.activityId) &&
+      c.preferredTimes?.length
+    ) {
+      for (const h of occupiedHours) {
+        const ok = c.preferredTimes.some(
+          (s) => s.day === newDay && s.hour === h
+        );
+        if (!ok) {
+          conflicts.push({
+            type: "constraint",
+            message: `${newDay} ${h} is not in preferred time slots for #${entry.activityId}`,
+          });
+        }
+      }
+      continue;
+    }
+
+    if (
+      c.type === "ActivitiesPreferredTimeSlots" &&
+      c.preferredTimes?.length
+    ) {
+      const matchesTeacher =
+        !c.teacherId || entry.teacherIds.includes(c.teacherId);
+      const matchesSubject =
+        !c.subjectId || entry.subjectId === c.subjectId;
+      const matchesTag =
+        !c.activityTagId || entry.activityTagIds.includes(c.activityTagId);
+      const matchesStudent =
+        !c.studentsSetId ||
+        setsIntersect(
+          expandedStudentIds(project, [c.studentsSetId]),
+          entryStudents
+        );
+
+      if (matchesTeacher && matchesSubject && matchesTag && matchesStudent) {
+        for (const h of occupiedHours) {
+          const ok = c.preferredTimes.some(
+            (s) => s.day === newDay && s.hour === h
+          );
+          if (!ok) {
+            conflicts.push({
+              type: "constraint",
+              message: `${newDay} ${h} violates preferred time slots constraint`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Active Space Constraints (RoomNotAvailable)
+  if (newRoom) {
+    for (const sc of project.spaceConstraints ?? []) {
+      if (!sc.active || sc.type !== "RoomNotAvailable" || !sc.roomId) continue;
+      const targetRoomName = roomName(project, sc.roomId);
+      if (targetRoomName !== newRoom && sc.roomId !== newRoom) continue;
+      for (const slot of sc.notAvailableTimes ?? []) {
+        if (slot.day === newDay && occupiedHourSet.has(slot.hour)) {
+          conflicts.push({
+            type: "room",
+            message: `Room ${newRoom} is not available at ${newDay} ${slot.hour}`,
+          });
+        }
+      }
+    }
+  }
+
+  // Deduplicate identical messages
+  const seen = new Set<string>();
+  return conflicts.filter((c) => {
+    const key = `${c.type}::${c.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 // Build a matrix for a given resource (teacher/room/student filter).
@@ -308,7 +476,14 @@ export function checkSwap(
   const newEntries = [...others, aMoved, bMoved];
   const ca = findConflicts(project, aMoved, aMoved.day, aMoved.hour, aMoved.room, newEntries);
   const cb = findConflicts(project, bMoved, bMoved.day, bMoved.hour, bMoved.room, newEntries);
-  return [...ca, ...cb];
+  const combined = [...ca, ...cb];
+  const seen = new Set<string>();
+  return combined.filter((c) => {
+    const key = `${c.type}::${c.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export function applyMove(

@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAuth, requireRole } from "@/lib/auth";
-import { resolveChangeRequest } from "@/lib/fet/timetableService";
+import {
+  ChangeRequestError,
+  resolveChangeRequest,
+} from "@/lib/fet/timetableService";
 
 const ResolveSchema = z.object({
   action: z.enum(["approve", "deny"]),
@@ -40,6 +43,9 @@ export async function PATCH(
     }
     return NextResponse.json({ request: resolved });
   } catch (e) {
+    if (e instanceof ChangeRequestError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
     return NextResponse.json(
       { error: (e as Error).message },
       { status: 500 }
@@ -72,6 +78,9 @@ export async function DELETE(
     await db.timetableChangeRequest.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (e) {
+    if (e instanceof ChangeRequestError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
     return NextResponse.json(
       { error: (e as Error).message },
       { status: 500 }

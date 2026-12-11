@@ -322,13 +322,17 @@ export function SchedulerRequestsView({
                       <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
                         <div className="flex items-center gap-1.5 font-semibold">
                           <AlertTriangle className="h-3.5 w-3.5" />
-                          {conflicts.length} live conflict(s) detected:
+                          {conflicts.length} live conflict(s) detected — approval blocked:
                         </div>
                         <ul className="mt-1 space-y-0.5 pl-4">
                           {conflicts.map((c, idx) => (
                             <li key={idx}>• {c.message}</li>
                           ))}
                         </ul>
+                        <p className="mt-1.5 text-[11px] text-destructive/80">
+                          Deny this request or resolve the conflict in the
+                          Timetable Editor before approving.
+                        </p>
                       </div>
                     )}
 
@@ -346,9 +350,14 @@ export function SchedulerRequestsView({
                       />
                       <Button
                         size="sm"
-                        disabled={isBusy}
+                        disabled={isBusy || conflicts.length > 0}
+                        title={
+                          conflicts.length > 0
+                            ? "Cannot approve while live conflicts exist"
+                            : "Approve and update tentative timetable"
+                        }
                         onClick={() => handleResolve(r, "approve")}
-                        className="h-8 gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                        className="h-8 gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
                         {isBusy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />

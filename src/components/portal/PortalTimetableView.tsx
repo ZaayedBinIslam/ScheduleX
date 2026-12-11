@@ -27,6 +27,7 @@ import {
   buildMatrix,
   checkMove,
   checkSwap,
+  entryMatchesStudentSet,
   studentResources,
   subjectColor,
   teacherResources,
@@ -246,6 +247,25 @@ export function PortalTimetableView({
     }
     return set;
   }, [requests]);
+
+  const manualPreview = useMemo(() => {
+    if (!manualEntry || !project || !manualDay || !manualHour) return null;
+    if (manualDay === manualEntry.day && manualHour === manualEntry.hour) {
+      return null;
+    }
+    const visibleEntries = matrix?.filtered ?? [];
+    const swapTarget =
+      visibleEntries.find(
+        (e) =>
+          e.activityId !== manualEntry.activityId &&
+          e.day === manualDay &&
+          e.hour === manualHour
+      ) ?? null;
+    const conflicts = swapTarget
+      ? checkSwap(project, entries, manualEntry, swapTarget)
+      : checkMove(project, entries, manualEntry, manualDay, manualHour);
+    return { swapTarget, conflicts };
+  }, [manualEntry, project, manualDay, manualHour, matrix, entries]);
 
   const openProposal = (
     entry: TimetableEntry,
@@ -653,8 +673,8 @@ export function PortalTimetableView({
                   Conflict-free slot
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm border border-amber-500 bg-amber-500/25" />
-                  Has clash (still requestable)
+                  <span className="h-2.5 w-2.5 rounded-sm border border-destructive bg-destructive/20" />
+                  Conflict / unavailable slot
                 </span>
               </div>
             )}
@@ -664,6 +684,8 @@ export function PortalTimetableView({
             matrix={matrix}
             project={project}
             allEntries={entries}
+            resourceKind={isTeacher ? "teacher" : "student"}
+            resourceId={activeResourceId}
             pendingActivityIds={pendingActivityIds}
             readOnly={readOnly}
             onProposeMove={openProposal}
@@ -844,15 +866,15 @@ export function PortalTimetableView({
                 <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   <span>
-                    Conflict-free slot! No teacher, room, or student section
-                    clashes detected.
+                    Conflict-free slot! No teacher, room, student, or
+                    availability clashes detected.
                   </span>
                 </div>
               ) : (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+                <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
-                    {proposal.conflicts.length} potential conflict(s) at this
+                    {proposal.conflicts.length} conflict(s) detected at this
                     slot:
                   </div>
                   <ul className="mt-1 space-y-0.5 pl-4">
@@ -861,8 +883,8 @@ export function PortalTimetableView({
                     ))}
                   </ul>
                   <p className="mt-1.5 text-[11px] opacity-85">
-                    You can still submit this request — the Scheduler will see
-                    these details and may reassign a room or adjust slots.
+                    The Scheduler will see these conflicts and cannot approve
+                    this request until the clash is resolved.
                   </p>
                 </div>
               )}
@@ -960,6 +982,31 @@ export function PortalTimetableView({
                 </Select>
               </div>
             </div>
+            {manualPreview && (
+              manualPreview.conflicts.length === 0 ? (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    {manualPreview.swapTarget
+                      ? `Conflict-free swap with ${manualPreview.swapTarget.subjectName} (#${manualPreview.swapTarget.activityId}).`
+                      : "Conflict-free slot! No teacher, student, room, or availability conflicts."}
+                  </span>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    {manualPreview.conflicts.length} conflict(s) at {manualDay}{" "}
+                    {manualHour}:
+                  </div>
+                  <ul className="mt-1 space-y-0.5 pl-4">
+                    {manualPreview.conflicts.map((c, idx) => (
+                      <li key={idx}>• {c.message}</li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            )}
             <DialogFooter>
               <Button variant="outline" onClick={() => setManualEntry(null)}>
                 Cancel
@@ -989,6 +1036,8 @@ function PortalDraggableMatrix({
   matrix,
   project,
   allEntries,
+  resourceKind,
+  resourceId,
   pendingActivityIds,
   readOnly,
   onProposeMove,
@@ -997,6 +1046,8 @@ function PortalDraggableMatrix({
   matrix: ReturnType<typeof buildMatrix>;
   project: Project;
   allEntries: TimetableEntry[];
+  resourceKind: "teacher" | "student";
+  resourceId: string;
   pendingActivityIds: Set<number>;
   readOnly: boolean;
   onProposeMove: (entry: TimetableEntry, day: string, hour: string) => void;
@@ -1013,9 +1064,37 @@ function PortalDraggableMatrix({
     ? filtered.find((e) => String(e.activityId) === activeId) ?? null
     : null;
 
-  const slotStatus = useMemo(() => {
+  // Slots blocked by BreakTimes or NotAvailable constraints for this teacher/student
+  const unavailableSlots = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of project.timeConstraints ?? []) {
+      if (!c.active) continue;
+      if (c.type === "BreakTimes" && c.breakTimes?.length) {
+        for (const s of c.breakTimes) set.add(`${s.day}::${s.hour}`);
+      } else if (
+        resourceKind === "teacher" &&
+        c.type === "TeacherNotAvailable" &&
+        c.teacherId === resourceId
+      ) {
+        for (const s of c.notAvailableTimes ?? []) set.add(`${s.day}::${s.hour}`);
+      } else if (
+        resourceKind === "student" &&
+        c.type === "StudentsSetNotAvailable" &&
+        c.studentsSetId &&
+        entryMatchesStudentSet(project, [resourceId], c.studentsSetId)
+      ) {
+        for (const s of c.notAvailableTimes ?? []) set.add(`${s.day}::${s.hour}`);
+      }
+    }
+    return set;
+  }, [project, resourceKind, resourceId]);
+
+  const slotInfo = useMemo(() => {
     if (!activeEntry || readOnly) return null;
-    const map = new Map<string, "free" | "clash">();
+    const map = new Map<
+      string,
+      { state: "free" | "clash"; tooltip: string }
+    >();
     for (const d of days) {
       for (let hi = 0; hi < hours.length; hi++) {
         if (hi + activeEntry.duration > hours.length) continue;
@@ -1031,7 +1110,13 @@ function PortalDraggableMatrix({
         const conflicts = swapTarget
           ? checkSwap(project, allEntries, activeEntry, swapTarget)
           : checkMove(project, allEntries, activeEntry, d, h);
-        map.set(`${d}::${h}`, conflicts.length === 0 ? "free" : "clash");
+        map.set(`${d}::${h}`, {
+          state: conflicts.length === 0 ? "free" : "clash",
+          tooltip:
+            conflicts.length === 0
+              ? "Conflict-free slot"
+              : conflicts.map((c) => c.message).join("; "),
+        });
       }
     }
     return map;
@@ -1089,7 +1174,9 @@ function PortalDraggableMatrix({
                 {days.map((d, di) => {
                   if (blocked[hi][di]) return null;
                   const cellEntries = starts[hi][di];
-                  const state = slotStatus?.get(`${d}::${h}`) ?? null;
+                  const info = slotInfo?.get(`${d}::${h}`) ?? null;
+                  const state = info?.state ?? null;
+                  const isUnavailable = unavailableSlots.has(`${d}::${h}`);
                   const isLastCol = di === days.length - 1;
 
                   if (cellEntries.length === 0) {
@@ -1107,6 +1194,8 @@ function PortalDraggableMatrix({
                           disabled={readOnly}
                           dragging={Boolean(activeId)}
                           slotState={state}
+                          isUnavailable={isUnavailable}
+                          tooltip={info?.tooltip}
                         />
                       </td>
                     );
@@ -1173,12 +1262,16 @@ function PortalDropCell({
   disabled,
   dragging,
   slotState,
+  isUnavailable,
+  tooltip,
 }: {
   day: string;
   hour: string;
   disabled: boolean;
   dragging: boolean;
   slotState: "free" | "clash" | null;
+  isUnavailable: boolean;
+  tooltip?: string;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `drop::${day}::${hour}`,
@@ -1188,15 +1281,16 @@ function PortalDropCell({
   return (
     <div
       ref={setNodeRef}
+      title={tooltip || (isUnavailable ? "Unavailable / blocked period" : undefined)}
       style={{ height: ROW_HEIGHT - CELL_PADDING }}
       className={cn(
-        "rounded-md border border-dashed transition-colors",
+        "flex items-center justify-center rounded-md border border-dashed transition-colors",
         isOver &&
           slotState === "free" &&
           "border-emerald-500 bg-emerald-500/25",
         isOver &&
           slotState === "clash" &&
-          "border-amber-500 bg-amber-500/25",
+          "border-destructive bg-destructive/25",
         !isOver &&
           dragging &&
           slotState === "free" &&
@@ -1204,11 +1298,24 @@ function PortalDropCell({
         !isOver &&
           dragging &&
           slotState === "clash" &&
-          "border-amber-500/50 bg-amber-500/10",
+          "border-destructive/60 bg-destructive/10",
         !isOver && dragging && !slotState && "border-border/40 bg-muted/30",
-        !dragging && "border-border/50"
+        !dragging &&
+          (isUnavailable
+            ? "border-border/40 bg-muted/40"
+            : "border-border/50")
       )}
-    />
+    >
+      {dragging && slotState === "clash" ? (
+        <span className="px-1 text-center text-[10px] font-medium text-destructive/80">
+          Conflict
+        </span>
+      ) : !dragging && isUnavailable ? (
+        <span className="px-1 text-center text-[10px] font-medium text-muted-foreground/60">
+          Unavailable
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -1262,7 +1369,7 @@ function PortalDraggableCard({
           !readOnly &&
           (slotState === "free"
             ? "ring-2 ring-emerald-500 ring-offset-1"
-            : "ring-2 ring-amber-500 ring-offset-1")
+            : "ring-2 ring-destructive ring-offset-1")
       )}
     >
       <PortalCardBody

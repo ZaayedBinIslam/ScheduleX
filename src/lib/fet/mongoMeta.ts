@@ -67,12 +67,18 @@ export function parseMongoDate(value: unknown): string {
   return new Date(0).toISOString();
 }
 
-export function isValidSummaryStats(
-  val: unknown
-): val is ProjectSummaryStats {
-  if (!val || typeof val !== "object") return false;
-  const s = val as Record<string, unknown>;
-  return (
+export function parseSummaryStats(val: unknown): ProjectSummaryStats | null {
+  let obj: unknown = val;
+  if (typeof val === "string") {
+    try {
+      obj = JSON.parse(val);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object") return null;
+  const s = obj as Record<string, unknown>;
+  if (
     typeof s.teachers === "number" &&
     typeof s.subjects === "number" &&
     typeof s.activities === "number" &&
@@ -80,7 +86,18 @@ export function isValidSummaryStats(
     typeof s.subgroups === "number" &&
     typeof s.days === "number" &&
     typeof s.hours === "number"
-  );
+  ) {
+    return {
+      teachers: s.teachers,
+      subjects: s.subjects,
+      activities: s.activities,
+      rooms: s.rooms,
+      subgroups: s.subgroups,
+      days: s.days,
+      hours: s.hours,
+    };
+  }
+  return null;
 }
 
 export async function saveProjectSummaryMeta(
@@ -95,7 +112,7 @@ export async function saveProjectSummaryMeta(
         u: {
           $set: {
             institutionName: meta.institutionName,
-            summaryStats: {
+            summaryStats: JSON.stringify({
               teachers: meta.summaryStats.teachers,
               subjects: meta.summaryStats.subjects,
               activities: meta.summaryStats.activities,
@@ -103,7 +120,7 @@ export async function saveProjectSummaryMeta(
               subgroups: meta.summaryStats.subgroups,
               days: meta.summaryStats.days,
               hours: meta.summaryStats.hours,
-            },
+            }),
           },
         },
       },

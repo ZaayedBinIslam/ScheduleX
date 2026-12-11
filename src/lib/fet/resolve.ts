@@ -39,13 +39,16 @@ export function roomName(p: Project, id: string): string {
   return p.rooms.find((r) => r.id === id)?.name ?? id;
 }
 
-// Expand a student-set id into the list of leaf subgroup ids it contains.
-// FET treats "students" as subgroup-level sets, so years/groups are expanded.
+// Expand a student-set id into the list of leaf student-set ids it contains.
+// FET treats "students" hierarchically (year -> group -> subgroup), so a year
+// expands to its groups' subgroups or to the groups themselves when no subgroups exist.
 export function expandStudentSet(p: Project, id: string): string[] {
   for (const y of p.students) {
     if (y.id === id) {
-      const subs = y.groups.flatMap((g) => g.subgroups.map((s) => s.id));
-      return subs.length ? subs : [id];
+      const leaves = y.groups.flatMap((g) =>
+        g.subgroups.length ? g.subgroups.map((s) => s.id) : [g.id]
+      );
+      return leaves.length ? leaves : [id];
     }
     for (const g of y.groups) {
       if (g.id === id) {

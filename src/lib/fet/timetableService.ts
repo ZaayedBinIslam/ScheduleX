@@ -1004,6 +1004,14 @@ export async function listChangeRequestsForRequester(
   }));
 }
 
+export class ChangeRequestError extends Error {
+  status: number;
+  constructor(message: string, status = 409) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function resolveChangeRequest(params: {
   requestId: string;
   schedulerId: string;
@@ -1021,14 +1029,64 @@ export async function resolveChangeRequest(params: {
   });
   if (!reqRow) return null;
 
+  if (reqRow.status !== "pending") {
+    throw new ChangeRequestError(
+      "This change request has already been resolved.",
+      409
+    );
+  }
+
   if (reqRow.timetable.isFinalized && params.action === "approve") {
-    throw new Error(
-      "Cannot approve change requests after the timetable has been finalized."
+    throw new ChangeRequestError(
+      "Cannot approve change requests after the timetable has been finalized.",
+      403
     );
   }
 
   if (params.action === "approve") {
     const tt = JSON.parse(reqRow.timetable.timetable) as Timetable;
+    const proj = deserializeProject(reqRow.timetable.project, tt);
+
+    const targetEntry = tt.entries.find(
+      (e) => e.activityId === reqRow.activityId
+    );
+    if (!targetEntry) {
+      throw new ChangeRequestError(
+        `Cannot approve: Activity #${reqRow.activityId} no longer exists in this timetable.`,
+        409
+      );
+    }
+
+    if (
+      reqRow.swapWithActivityId != null &&
+      !tt.entries.some((e) => e.activityId === reqRow.swapWithActivityId)
+    ) {
+      throw new ChangeRequestError(
+        `Cannot approve: Swap target activity #${reqRow.swapWithActivityId} no longer exists in this timetable.`,
+        409
+      );
+    }
+
+    const effectiveToRoom =
+      params.toRoom !== undefined ? params.toRoom : reqRow.toRoom;
+
+    const { conflicts } = evaluateRequestConflicts(proj, tt.entries, {
+      activityId: reqRow.activityId,
+      fromDay: reqRow.fromDay,
+      fromHour: reqRow.fromHour,
+      toDay: reqRow.toDay,
+      toHour: reqRow.toHour,
+      toRoom: effectiveToRoom,
+      swapWithActivityId: reqRow.swapWithActivityId,
+    });
+
+    if (conflicts.length > 0) {
+      throw new ChangeRequestError(
+        `Cannot approve due to ${conflicts.length} conflict(s): ${conflicts.map((c) => c.message).join("; ")}`,
+        409
+      );
+    }
+
     let nextEntries = tt.entries;
 
     if (reqRow.swapWithActivityId != null) {
