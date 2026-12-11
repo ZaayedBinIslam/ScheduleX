@@ -3,7 +3,9 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAuth, requireRole } from "@/lib/auth";
 import {
+  activityBelongsToBoundResource,
   getActiveTentativeTimetable,
+  getPortalBinding,
   listChangeRequestsForRequester,
   listChangeRequestsForScheduler,
 } from "@/lib/fet/timetableService";
@@ -71,6 +73,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (tentative.isFinalized) {
+      return NextResponse.json(
+        {
+          error:
+            "This timetable has been finalized by the Scheduler. Change requests are denied.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const binding = await getPortalBinding(auth.user.id, tentative.timetableId);
+    if (!binding) {
+      return NextResponse.json(
+        {
+          error:
+            "Please select and bind your teacher profile or student group before requesting schedule changes.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (
+      binding.resourceId !== parsed.data.resourceId ||
+      binding.resourceKind !== parsed.data.resourceKind
+    ) {
+      return NextResponse.json(
+        {
+          error: `Your account is bound to "${binding.resourceLabel}" for this timetable period. You cannot submit requests for other schedules.`,
+        },
+        { status: 403 }
+      );
+    }
+
     const entry = tentative.timetable.entries.find(
       (e) => e.activityId === parsed.data.activityId
     );
@@ -78,6 +113,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "Selected class period was not found in the tentative timetable." },
         { status: 404 }
+      );
+    }
+
+    if (!activityBelongsToBoundResource(tentative.project, entry, binding)) {
+      return NextResponse.json(
+        {
+          error: `You can only submit change requests for classes belonging to "${binding.resourceLabel}".`,
+        },
+        { status: 403 }
       );
     }
 
@@ -97,9 +141,9 @@ export async function POST(req: NextRequest) {
         requesterId: auth.user.id,
         requesterRole: auth.user.role,
         requesterName: auth.user.name || auth.user.email || "Portal User",
-        resourceKind: parsed.data.resourceKind,
-        resourceId: parsed.data.resourceId,
-        resourceLabel: parsed.data.resourceLabel,
+        resourceKind: binding.resourceKind,
+        resourceId: binding.resourceId,
+        resourceLabel: binding.resourceLabel,
         activityId: entry.activityId,
         subjectName: entry.subjectName || `Activity #${entry.activityId}`,
         fromDay: entry.day,

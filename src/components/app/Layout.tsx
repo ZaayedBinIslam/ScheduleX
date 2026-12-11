@@ -8,7 +8,6 @@ import { fetchChangeRequests } from "@/lib/api";
 import { normalizeRole, ROLE_LABELS, type UserRole } from "@/lib/roles";
 import {
   CalendarClock,
-  Github,
   Home,
   Save,
   Loader2,
@@ -254,38 +253,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <main className="flex-1">{children}</main>
 
       <footer className="mt-auto border-t border-border bg-muted/30">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-4 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
             <CalendarClock className="h-3.5 w-3.5" />
             <span>
-              ScheduleX — powered by{" "}
+              ScheduleX by{" "}
               <a
-                href="https://lalescu.ro/liviu/fet/"
+                href="https://ihsanx.com"
                 target="_blank"
                 rel="noreferrer"
-                className="font-medium underline-offset-2 hover:underline"
+                className="font-medium underline-offset-2 hover:text-foreground hover:underline"
               >
-                FET (Free Timetabling Software)
+                ihsanX
               </a>
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
-            <a
-              href="/welcome"
-              className="hover:text-foreground hover:underline"
-            >
-              Product Overview
-            </a>
-            <a
-              href="https://lalescu.ro/liviu/fet/doc/en/instructions.html"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-foreground hover:underline"
-            >
-              FET Docs
-            </a>
-            <span className="inline-flex items-center gap-1">
-              <Github className="h-3 w-3" /> Next.js · Prisma · Tailwind v4
             </span>
           </div>
         </div>

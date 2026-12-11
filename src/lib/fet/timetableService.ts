@@ -1,6 +1,16 @@
 import { db } from "@/lib/db";
 import type { Project, Timetable, TimetableEntry } from "./types";
-import { applyMove, applySwap, checkMove, checkSwap, findConflicts, type Conflict } from "./timetable-utils";
+import {
+  applyMove,
+  applySwap,
+  checkMove,
+  checkSwap,
+  entryMatchesStudentSet,
+  findConflicts,
+  studentResources,
+  teacherResources,
+  type Conflict,
+} from "./timetable-utils";
 
 export interface GeneratedTimetableSummary {
   id: string;
@@ -10,11 +20,24 @@ export interface GeneratedTimetableSummary {
   name: string;
   engine: "fet" | "fallback";
   isTentative: boolean;
+  isFinalized: boolean;
+  finalizedAt: string | null;
   timetable: Timetable;
   project: Project;
   pendingRequestsCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PortalResourceBinding {
+  id: string;
+  userId: string;
+  timetableId: string;
+  role: "teacher" | "student";
+  resourceKind: "teacher" | "student";
+  resourceId: string;
+  resourceLabel: string;
+  createdAt: string;
 }
 
 export interface ChangeRequestRecord {
@@ -231,6 +254,8 @@ export async function listGeneratedTimetables(
       name: row.name,
       engine: (row.engine === "fet" ? "fet" : "fallback") as "fet" | "fallback",
       isTentative: row.isTentative,
+      isFinalized: Boolean(row.isFinalized),
+      finalizedAt: row.finalizedAt ? row.finalizedAt.toISOString() : null,
       timetable: tt,
       project: proj,
       pendingRequestsCount: row._count.changeRequests,
@@ -252,14 +277,18 @@ export async function setTentativeTimetable(
 
   if (isTentative) {
     await db.generatedTimetable.updateMany({
-      where: { isTentative: true },
-      data: { isTentative: false },
+      where: { isTentative: true, NOT: { id } },
+      data: { isTentative: false, isFinalized: false, finalizedAt: null },
     });
   }
 
   const updated = await db.generatedTimetable.update({
     where: { id },
-    data: { isTentative },
+    data: {
+      isTentative,
+      isFinalized: false,
+      finalizedAt: null,
+    },
     include: {
       project: true,
       _count: {
@@ -291,6 +320,85 @@ export async function setTentativeTimetable(
     name: updated.name,
     engine: (updated.engine === "fet" ? "fet" : "fallback") as "fet" | "fallback",
     isTentative: updated.isTentative,
+    isFinalized: Boolean(updated.isFinalized),
+    finalizedAt: updated.finalizedAt ? updated.finalizedAt.toISOString() : null,
+    timetable: tt,
+    project: proj,
+    pendingRequestsCount: updated._count.changeRequests,
+    createdAt: updated.createdAt.toISOString(),
+    updatedAt: updated.updatedAt.toISOString(),
+  };
+}
+
+export async function finalizeTimetable(
+  id: string,
+  schedulerId: string
+): Promise<GeneratedTimetableSummary | null> {
+  const target = await db.generatedTimetable.findUnique({
+    where: { id },
+    include: { project: true },
+  });
+  if (!target) return null;
+
+  const now = new Date();
+
+  // Ensure no other timetable remains active tentative
+  await db.generatedTimetable.updateMany({
+    where: { isTentative: true, NOT: { id } },
+    data: { isTentative: false, isFinalized: false, finalizedAt: null },
+  });
+
+  // Automatically deny any remaining pending change requests on this timetable
+  await db.timetableChangeRequest.updateMany({
+    where: {
+      timetableId: id,
+      status: "pending",
+    },
+    data: {
+      status: "denied",
+      schedulerNote: "Timetable finalized — pending change requests are closed.",
+      resolvedAt: now,
+      resolvedById: schedulerId,
+    },
+  });
+
+  const updated = await db.generatedTimetable.update({
+    where: { id },
+    data: {
+      isTentative: true,
+      isFinalized: true,
+      finalizedAt: now,
+    },
+    include: {
+      project: true,
+      _count: {
+        select: {
+          changeRequests: { where: { status: "pending" } },
+        },
+      },
+    },
+  });
+
+  await db.project.update({
+    where: { id: updated.projectId },
+    data: {
+      timetable: updated.timetable,
+      status: "generated",
+    },
+  });
+
+  const tt = JSON.parse(updated.timetable) as Timetable;
+  const proj = deserializeProject(updated.project, tt);
+  return {
+    id: updated.id,
+    projectId: updated.projectId,
+    projectName: proj.name,
+    institutionName: proj.institution.name,
+    name: updated.name,
+    engine: (updated.engine === "fet" ? "fet" : "fallback") as "fet" | "fallback",
+    isTentative: updated.isTentative,
+    isFinalized: Boolean(updated.isFinalized),
+    finalizedAt: updated.finalizedAt ? updated.finalizedAt.toISOString() : null,
     timetable: tt,
     project: proj,
     pendingRequestsCount: updated._count.changeRequests,
@@ -302,6 +410,8 @@ export async function setTentativeTimetable(
 export async function getActiveTentativeTimetable(): Promise<{
   timetableId: string;
   timetableName: string;
+  isFinalized: boolean;
+  finalizedAt: string | null;
   updatedAt: string;
   project: Project;
   timetable: Timetable;
@@ -317,10 +427,126 @@ export async function getActiveTentativeTimetable(): Promise<{
   return {
     timetableId: row.id,
     timetableName: row.name,
+    isFinalized: Boolean(row.isFinalized),
+    finalizedAt: row.finalizedAt ? row.finalizedAt.toISOString() : null,
     updatedAt: row.updatedAt.toISOString(),
     project: proj,
     timetable: tt,
   };
+}
+
+export async function getPortalBinding(
+  userId: string,
+  timetableId: string
+): Promise<PortalResourceBinding | null> {
+  const row = await db.portalBinding.findUnique({
+    where: {
+      userId_timetableId: {
+        userId,
+        timetableId,
+      },
+    },
+  });
+  if (!row) return null;
+  return {
+    id: row.id,
+    userId: row.userId,
+    timetableId: row.timetableId,
+    role: (row.role === "student" ? "student" : "teacher") as "teacher" | "student",
+    resourceKind: (row.resourceKind === "student" ? "student" : "teacher") as
+      | "teacher"
+      | "student",
+    resourceId: row.resourceId,
+    resourceLabel: row.resourceLabel,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export class PortalBindingError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function bindPortalResource(params: {
+  userId: string;
+  role: "teacher" | "student";
+  timetableId: string;
+  resourceId: string;
+}): Promise<PortalResourceBinding> {
+  const active = await getActiveTentativeTimetable();
+  if (!active || active.timetableId !== params.timetableId) {
+    throw new PortalBindingError(
+      "This timetable is no longer active. Please refresh the page.",
+      409
+    );
+  }
+
+  const existing = await getPortalBinding(params.userId, params.timetableId);
+  if (existing) {
+    throw new PortalBindingError(
+      `Your account is already bound to "${existing.resourceLabel}" for this timetable period.`,
+      409
+    );
+  }
+
+  let resourceLabel = "";
+  if (params.role === "teacher") {
+    const teachers = teacherResources(active.project);
+    const match = teachers.find((t) => t.id === params.resourceId);
+    if (!match) {
+      throw new PortalBindingError(
+        "Selected teacher was not found in this timetable.",
+        404
+      );
+    }
+    resourceLabel = match.label;
+  } else {
+    const students = studentResources(active.project);
+    const match = students.find((s) => s.id === params.resourceId);
+    if (!match) {
+      throw new PortalBindingError(
+        "Selected student group was not found in this timetable.",
+        404
+      );
+    }
+    resourceLabel = match.label;
+  }
+
+  const created = await db.portalBinding.create({
+    data: {
+      userId: params.userId,
+      timetableId: params.timetableId,
+      role: params.role,
+      resourceKind: params.role,
+      resourceId: params.resourceId,
+      resourceLabel,
+    },
+  });
+
+  return {
+    id: created.id,
+    userId: created.userId,
+    timetableId: created.timetableId,
+    role: params.role,
+    resourceKind: params.role,
+    resourceId: created.resourceId,
+    resourceLabel: created.resourceLabel,
+    createdAt: created.createdAt.toISOString(),
+  };
+}
+
+export function activityBelongsToBoundResource(
+  project: Project,
+  entry: TimetableEntry,
+  binding: { resourceKind: "teacher" | "student"; resourceId: string }
+): boolean {
+  if (binding.resourceKind === "teacher") {
+    return entry.teacherIds.includes(binding.resourceId);
+  }
+  return entryMatchesStudentSet(project, entry.studentIds, binding.resourceId);
 }
 
 export function evaluateRequestConflicts(
@@ -530,6 +756,12 @@ export async function resolveChangeRequest(params: {
     },
   });
   if (!reqRow) return null;
+
+  if (reqRow.timetable.isFinalized && params.action === "approve") {
+    throw new Error(
+      "Cannot approve change requests after the timetable has been finalized."
+    );
+  }
 
   if (params.action === "approve") {
     const tt = JSON.parse(reqRow.timetable.timetable) as Timetable;

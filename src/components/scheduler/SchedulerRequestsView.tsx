@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import {
   fetchChangeRequests,
+  fetchGeneratedTimetables,
   resolveChangeRequestApi,
+  type GeneratedTimetableItem,
   type ScheduleChangeRequest,
 } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
@@ -20,6 +22,7 @@ import {
   RefreshCw,
   ArrowLeftRight,
   MessageSquare,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +34,8 @@ export function SchedulerRequestsView({
   onResolved?: () => void;
 }) {
   const [requests, setRequests] = useState<ScheduleChangeRequest[]>([]);
+  const [finalizedTimetable, setFinalizedTimetable] =
+    useState<GeneratedTimetableItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "pending" | "approved" | "denied">(
     "pending"
@@ -41,8 +46,14 @@ export function SchedulerRequestsView({
   const load = async () => {
     setLoading(true);
     try {
-      const list = await fetchChangeRequests();
+      const [list, tts] = await Promise.all([
+        fetchChangeRequests(),
+        fetchGeneratedTimetables().catch(() => [] as GeneratedTimetableItem[]),
+      ]);
       setRequests(list);
+      const activeFinal =
+        tts.find((t) => t.isTentative && t.isFinalized) ?? null;
+      setFinalizedTimetable(activeFinal);
     } catch (e) {
       toast({
         title: "Failed to load change requests",
@@ -125,6 +136,22 @@ export function SchedulerRequestsView({
       </div>
 
       {/* Filter pills */}
+      {finalizedTimetable && (
+        <div className="flex items-start gap-3 rounded-xl border border-indigo-500/40 bg-indigo-500/10 p-4 text-sm">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+          <div>
+            <div className="font-semibold text-indigo-900 dark:text-indigo-200">
+              Active Timetable Finalized ({finalizedTimetable.name})
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              This timetable has been finalized. Any pending requests were
+              automatically denied and new change requests from Teachers and
+              Students are blocked.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         {(
           [

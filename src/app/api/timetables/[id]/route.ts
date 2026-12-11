@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
-import { setTentativeTimetable } from "@/lib/fet/timetableService";
+import {
+  finalizeTimetable,
+  setTentativeTimetable,
+} from "@/lib/fet/timetableService";
 
 export async function PATCH(
   req: NextRequest,
@@ -19,6 +22,14 @@ export async function PATCH(
         where: { id },
         data: { name: body.name.trim() },
       });
+    }
+
+    if (body?.isFinalized === true) {
+      const updated = await finalizeTimetable(id, auth.user.id);
+      if (!updated) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      return NextResponse.json({ timetable: updated });
     }
 
     if (typeof body?.isTentative === "boolean") {

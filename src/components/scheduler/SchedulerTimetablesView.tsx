@@ -22,6 +22,7 @@ import {
   Cpu,
   Clock,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -82,7 +83,7 @@ export function SchedulerTimetablesView({
       toast({
         title: nextFlag
           ? "Assigned as Tentative Timetable"
-          : "Removed Tentative Status",
+          : "Unpublished Timetable",
         description: nextFlag
           ? `"${item.name}" is now live in Teacher and Student portals.`
           : `"${item.name}" is no longer published to Teacher and Student portals.`,
@@ -90,6 +91,30 @@ export function SchedulerTimetablesView({
     } catch (e) {
       toast({
         title: "Could not update tentative status",
+        description: (e as Error).message,
+        variant: "destructive",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleFinalize = async (item: GeneratedTimetableItem) => {
+    setBusyId(item.id);
+    try {
+      await updateGeneratedTimetable(item.id, { isFinalized: true });
+      await load();
+      onChanged?.();
+      if (useProjectStore.getState().project?.id === item.projectId) {
+        await useProjectStore.getState().load(item.projectId);
+      }
+      toast({
+        title: "Timetable Finalized",
+        description: `"${item.name}" is now finalized. Pending and future change requests are denied.`,
+      });
+    } catch (e) {
+      toast({
+        title: "Could not finalize timetable",
         description: (e as Error).message,
         variant: "destructive",
       });
@@ -144,23 +169,49 @@ export function SchedulerTimetablesView({
         </Button>
       </div>
 
-      {/* Active Tentative Banner */}
+      {/* Active Tentative / Finalized Banner */}
       {activeTentative ? (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4",
+            activeTentative.isFinalized
+              ? "border-indigo-500/40 bg-indigo-500/10"
+              : "border-emerald-500/40 bg-emerald-500/10"
+          )}
+        >
           <div className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-white shadow-sm">
-              <Radio className="h-4 w-4 animate-pulse" />
+            <span
+              className={cn(
+                "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white shadow-sm",
+                activeTentative.isFinalized ? "bg-indigo-600" : "bg-emerald-500"
+              )}
+            >
+              {activeTentative.isFinalized ? (
+                <ShieldCheck className="h-4 w-4" />
+              ) : (
+                <Radio className="h-4 w-4 animate-pulse" />
+              )}
             </span>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                  Active Tentative Timetable
+                <span
+                  className={cn(
+                    "text-xs font-bold uppercase tracking-wider",
+                    activeTentative.isFinalized
+                      ? "text-indigo-700 dark:text-indigo-300"
+                      : "text-emerald-700 dark:text-emerald-300"
+                  )}
+                >
+                  {activeTentative.isFinalized
+                    ? "Finalized Official Timetable"
+                    : "Active Tentative Timetable"}
                 </span>
-                {activeTentative.pendingRequestsCount > 0 && (
-                  <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-zinc-950">
-                    {activeTentative.pendingRequestsCount} pending request(s)
-                  </span>
-                )}
+                {activeTentative.pendingRequestsCount > 0 &&
+                  !activeTentative.isFinalized && (
+                    <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-zinc-950">
+                      {activeTentative.pendingRequestsCount} pending request(s)
+                    </span>
+                  )}
               </div>
               <div className="mt-0.5 font-semibold">
                 {activeTentative.name}
@@ -172,16 +223,61 @@ export function SchedulerTimetablesView({
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Teachers and Student Representatives are currently viewing this
-                timetable in their portals.
+                {activeTentative.isFinalized
+                  ? `Finalized${activeTentative.finalizedAt ? ` on ${new Date(activeTentative.finalizedAt).toLocaleString()}` : ""}. Schedule change requests are closed and denied.`
+                  : "Teachers and Student Representatives can bind their profile/group and submit change requests."}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!activeTentative.isFinalized && (
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    size="sm"
+                    disabled={busyId === activeTentative.id}
+                    className="gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
+                  >
+                    {busyId === activeTentative.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                    )}
+                    Finalize Timetable
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>
+                      Finalize &ldquo;{activeTentative.name}&rdquo;?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Finalizing locks this tentative timetable as the official
+                      routine.
+                      {activeTentative.pendingRequestsCount > 0
+                        ? ` All ${activeTentative.pendingRequestsCount} pending change request(s) will be automatically denied, and `
+                        : " "}
+                      Teachers and Students will no longer be able to submit
+                      new change requests.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={() => handleFinalize(activeTentative)}
+                      className="bg-indigo-600 text-white hover:bg-indigo-700"
+                    >
+                      Finalize Timetable
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
             <PdfDownloadMenu
               project={activeTentative.project}
               timetable={activeTentative.timetable}
-              isTentative
+              isTentative={!activeTentative.isFinalized}
+              isFinalized={activeTentative.isFinalized}
               timetableLabel={activeTentative.name}
             />
             <Button
@@ -240,9 +336,11 @@ export function SchedulerTimetablesView({
                 key={item.id}
                 className={cn(
                   "flex flex-col justify-between rounded-xl border bg-card p-5 transition-shadow hover:shadow-md",
-                  item.isTentative
-                    ? "border-emerald-500/60 ring-1 ring-emerald-500/30"
-                    : "border-border"
+                  item.isFinalized
+                    ? "border-indigo-500/60 ring-1 ring-indigo-500/30"
+                    : item.isTentative
+                      ? "border-emerald-500/60 ring-1 ring-emerald-500/30"
+                      : "border-border"
                 )}
               >
                 <div>
@@ -252,11 +350,18 @@ export function SchedulerTimetablesView({
                         <h3 className="font-semibold leading-tight">
                           {item.name}
                         </h3>
-                        {item.isTentative && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Tentative
+                        {item.isFinalized ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                            <ShieldCheck className="h-3 w-3" />
+                            Finalized
                           </span>
+                        ) : (
+                          item.isTentative && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Tentative
+                            </span>
+                          )
                         )}
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
@@ -309,6 +414,47 @@ export function SchedulerTimetablesView({
                   </span>
 
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {item.isTentative && !item.isFinalized && (
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button
+                            size="sm"
+                            disabled={isBusy}
+                            className="h-8 gap-1.5 bg-indigo-600 text-xs text-white hover:bg-indigo-700"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                            )}
+                            Finalize
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>
+                              Finalize &ldquo;{item.name}&rdquo;?
+                            </AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Finalizing locks this tentative timetable as the
+                              official routine. Any pending change requests will
+                              be automatically denied, and new change requests
+                              will be blocked.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              onClick={() => handleFinalize(item)}
+                              className="bg-indigo-600 text-white hover:bg-indigo-700"
+                            >
+                              Finalize Timetable
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    )}
+
                     <Button
                       size="sm"
                       variant={item.isTentative ? "outline" : "default"}
@@ -326,14 +472,17 @@ export function SchedulerTimetablesView({
                         <Sparkles className="h-3.5 w-3.5" />
                       )}
                       {item.isTentative
-                        ? "Unassign Tentative"
+                        ? item.isFinalized
+                          ? "Unpublish"
+                          : "Unassign Tentative"
                         : "Set as Tentative"}
                     </Button>
 
                     <PdfDownloadMenu
                       project={item.project}
                       timetable={item.timetable}
-                      isTentative={item.isTentative}
+                      isTentative={item.isTentative && !item.isFinalized}
+                      isFinalized={item.isFinalized}
                       timetableLabel={item.name}
                     />
 

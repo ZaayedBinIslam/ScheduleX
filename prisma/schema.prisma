@@ -36,23 +36,43 @@ model Project {
 }
 
 model GeneratedTimetable {
-  id             String   @id @default(cuid()) @map("_id")
+  id             String    @id @default(cuid()) @map("_id")
   projectId      String
   userId         String
   name           String
-  engine         String   @default("fallback")
+  engine         String    @default("fallback")
   timetable      String
-  isTentative    Boolean  @default(false)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  isTentative    Boolean   @default(false)
+  isFinalized    Boolean?  @default(false)
+  finalizedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   project        Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   user           User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   changeRequests TimetableChangeRequest[]
+  portalBindings PortalBinding[]
 
   @@index([projectId])
   @@index([userId])
   @@index([isTentative])
+}
+
+model PortalBinding {
+  id            String             @id @default(cuid()) @map("_id")
+  userId        String
+  timetableId   String
+  role          String
+  resourceKind  String
+  resourceId    String
+  resourceLabel String
+  createdAt     DateTime           @default(now())
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timetable     GeneratedTimetable @relation(fields: [timetableId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, timetableId])
+  @@index([timetableId])
 }
 
 model TimetableChangeRequest {
@@ -129,6 +149,7 @@ model User {
   projects            Project[]
   generatedTimetables GeneratedTimetable[]
   changeRequests      TimetableChangeRequest[] @relation("UserChangeRequests")
+  portalBindings      PortalBinding[]
   createdAt           DateTime                 @default(now())
   updatedAt           DateTime                 @updatedAt
 }

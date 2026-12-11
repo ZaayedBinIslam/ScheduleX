@@ -10,6 +10,7 @@ import {
 
 export interface PdfExportOptions {
   isTentative?: boolean;
+  isFinalized?: boolean;
   timetableLabel?: string;
 }
 
@@ -42,6 +43,7 @@ function drawPageHeader(
     projectTitle: string;
     subtitle: string;
     isTentative?: boolean;
+    isFinalized?: boolean;
     generatedAt?: string;
   }
 ) {
@@ -70,13 +72,20 @@ function drawPageHeader(
   doc.text(params.subtitle, 24, 26.5);
 
   // Right status badge & date
-  const badgeText = params.isTentative ? "TENTATIVE TIMETABLE" : "GENERATED TIMETABLE";
+  const badgeText = params.isFinalized
+    ? "FINALIZED TIMETABLE"
+    : params.isTentative
+      ? "TENTATIVE TIMETABLE"
+      : "GENERATED TIMETABLE";
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
   const badgeWidth = doc.getTextWidth(badgeText) + 8;
   const badgeX = pageWidth - 16 - badgeWidth;
 
-  if (params.isTentative) {
+  if (params.isFinalized) {
+    doc.setFillColor(16, 185, 129); // emerald-500
+    doc.setTextColor(24, 24, 27);
+  } else if (params.isTentative) {
     doc.setFillColor(245, 158, 11); // amber-500
     doc.setTextColor(24, 24, 27);
   } else {
@@ -254,6 +263,7 @@ export function downloadTeacherTimetablePdf(
     projectTitle: project.name,
     subtitle: `Teacher Timetable: ${label}${opts.timetableLabel ? `  •  ${opts.timetableLabel}` : ""}`,
     isTentative: opts.isTentative,
+    isFinalized: opts.isFinalized,
     generatedAt: timetable.generatedAt,
   });
 
@@ -293,6 +303,7 @@ export function downloadSectionTimetablePdf(
     projectTitle: project.name,
     subtitle: `Class / Section Timetable: ${label}${opts.timetableLabel ? `  •  ${opts.timetableLabel}` : ""}`,
     isTentative: opts.isTentative,
+    isFinalized: opts.isFinalized,
     generatedAt: timetable.generatedAt,
   });
 
@@ -332,6 +343,7 @@ export function downloadWholeTimetablePdf(
     projectTitle: project.name,
     subtitle: `Complete Institution Timetable (${timetable.entries.length} Scheduled Classes)${opts.timetableLabel ? `  •  ${opts.timetableLabel}` : ""}`,
     isTentative: opts.isTentative,
+    isFinalized: opts.isFinalized,
     generatedAt: timetable.generatedAt,
   });
 

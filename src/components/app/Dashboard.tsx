@@ -31,6 +31,7 @@ import {
   GitPullRequestArrow,
   FolderKanban,
   Radio,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -60,6 +61,7 @@ export function Dashboard({
 
   const [timetablesCount, setTimetablesCount] = useState(0);
   const [tentativeName, setTentativeName] = useState<string | null>(null);
+  const [isFinalized, setIsFinalized] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -72,7 +74,9 @@ export function Dashboard({
         fetchChangeRequests(),
       ]);
       setTimetablesCount(tts.length);
-      setTentativeName(tts.find((t) => t.isTentative)?.name ?? null);
+      const active = tts.find((t) => t.isTentative);
+      setTentativeName(active?.name ?? null);
+      setIsFinalized(Boolean(active?.isFinalized));
       setPendingRequestsCount(
         reqs.filter((r) => r.status === "pending").length
       );
@@ -104,7 +108,9 @@ export function Dashboard({
       if (!mounted) return;
       setProjects(projList);
       setTimetablesCount(tts.length);
-      setTentativeName(tts.find((t) => t.isTentative)?.name ?? null);
+      const active = tts.find((t) => t.isTentative);
+      setTentativeName(active?.name ?? null);
+      setIsFinalized(Boolean(active?.isFinalized));
       setPendingRequestsCount(
         reqs.filter((r) => r.status === "pending").length
       );
@@ -159,10 +165,17 @@ export function Dashboard({
               <CalendarClock className="h-3.5 w-3.5 text-primary" />
               Scheduler Studio
               {tentativeName && (
-                <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                  <Radio className="h-2.5 w-2.5" />
-                  Tentative Live
-                </span>
+                isFinalized ? (
+                  <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+                    <ShieldCheck className="h-2.5 w-2.5" />
+                    Finalized
+                  </span>
+                ) : (
+                  <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    <Radio className="h-2.5 w-2.5" />
+                    Tentative Live
+                  </span>
+                )
               )}
             </div>
             <h1 className="mt-3 max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">

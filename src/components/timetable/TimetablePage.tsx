@@ -43,6 +43,7 @@ import {
   Lock,
   LockOpen,
   Radio,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
@@ -69,21 +70,33 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
   Select,
   SelectTrigger,
   SelectValue,
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type ViewKind = "teacher" | "room" | "student";
 
 /**
- * One period row, in pixels. Cards are sized from this rather than from CSS
- * percentages so a duration-N activity covers exactly N rows.
+ * One period row, in pixels. Sized tall enough so a 1-hour card cleanly displays
+ * subject, teacher initials, room, student group, and activity ID without clipping.
  */
-const ROW_HEIGHT = 68;
+const ROW_HEIGHT = 88;
 /** Vertical padding the p-1 on each <td> contributes. */
 const CELL_PADDING = 8;
 
@@ -100,7 +113,9 @@ export function TimetablePage() {
   const [saving, setSaving] = useState(false);
   const [latestRecordId, setLatestRecordId] = useState<string | null>(null);
   const [isTentative, setIsTentative] = useState(false);
+  const [isFinalized, setIsFinalized] = useState(false);
   const [togglingTentative, setTogglingTentative] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
 
   useEffect(() => {
     if (!project?.id) return;
@@ -113,6 +128,7 @@ export function TimetablePage() {
         const target = tent ?? forProject[0] ?? null;
         setLatestRecordId(target?.id ?? null);
         setIsTentative(Boolean(tent));
+        setIsFinalized(Boolean(tent?.isFinalized));
       })
       .catch(() => {});
     return () => {
@@ -342,58 +358,139 @@ export function TimetablePage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {latestRecordId && (
-            <Button
-              variant={isTentative ? "outline" : "default"}
-              size="sm"
-              disabled={togglingTentative}
-              onClick={async () => {
-                setTogglingTentative(true);
-                try {
-                  if (dirty && project.timetable) {
-                    await saveTimetable(project, project.timetable);
+            <>
+              <Button
+                variant={isTentative ? "outline" : "default"}
+                size="sm"
+                disabled={togglingTentative || finalizing}
+                onClick={async () => {
+                  setTogglingTentative(true);
+                  try {
+                    if (dirty && project.timetable) {
+                      await saveTimetable(project, project.timetable);
+                    }
+                    const nextFlag = !isTentative;
+                    await updateGeneratedTimetable(latestRecordId, {
+                      isTentative: nextFlag,
+                    });
+                    setIsTentative(nextFlag);
+                    setIsFinalized(false);
+                    toast({
+                      title: nextFlag
+                        ? "Assigned as Tentative Timetable"
+                        : "Unpublished Timetable",
+                      description: nextFlag
+                        ? "Teachers and Students can now bind their schedule and submit change requests."
+                        : "Unpublished from Teacher and Student portals.",
+                    });
+                  } catch (e) {
+                    toast({
+                      title: "Could not update tentative status",
+                      description: (e as Error).message,
+                      variant: "destructive",
+                    });
+                  } finally {
+                    setTogglingTentative(false);
                   }
-                  const nextFlag = !isTentative;
-                  await updateGeneratedTimetable(latestRecordId, {
-                    isTentative: nextFlag,
-                  });
-                  setIsTentative(nextFlag);
-                  toast({
-                    title: nextFlag
-                      ? "Assigned as Tentative Timetable"
-                      : "Removed Tentative Status",
-                    description: nextFlag
-                      ? "Teachers and Students can now view this schedule and submit change requests."
-                      : "Unpublished from Teacher and Student portals.",
-                  });
-                } catch (e) {
-                  toast({
-                    title: "Could not update tentative status",
-                    description: (e as Error).message,
-                    variant: "destructive",
-                  });
-                } finally {
-                  setTogglingTentative(false);
-                }
-              }}
-              className={cn(
-                "gap-1.5",
-                isTentative
-                  ? "border-emerald-500/50 text-emerald-700 dark:text-emerald-300"
-                  : "bg-emerald-600 text-white hover:bg-emerald-700"
+                }}
+                className={cn(
+                  "gap-1.5",
+                  isTentative
+                    ? "border-emerald-500/50 text-emerald-700 dark:text-emerald-300"
+                    : "bg-emerald-600 text-white hover:bg-emerald-700"
+                )}
+              >
+                {togglingTentative ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Radio className="h-3.5 w-3.5" />
+                )}
+                {isTentative
+                  ? isFinalized
+                    ? "Unpublish Finalized"
+                    : "Tentative Active"
+                  : "Set as Tentative"}
+              </Button>
+
+              {isTentative && !isFinalized && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      size="sm"
+                      disabled={finalizing || togglingTentative}
+                      className="gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
+                    >
+                      {finalizing ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                      )}
+                      Finalize Timetable
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        Finalize this tentative timetable?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Finalizing locks this schedule as the official routine
+                        for Teachers and Students. Any remaining pending change
+                        requests will be automatically denied, and new change
+                        requests will no longer be accepted.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={async () => {
+                          setFinalizing(true);
+                          try {
+                            if (dirty && project.timetable) {
+                              await saveTimetable(project, project.timetable);
+                            }
+                            await updateGeneratedTimetable(latestRecordId, {
+                              isFinalized: true,
+                            });
+                            setIsTentative(true);
+                            setIsFinalized(true);
+                            toast({
+                              title: "Timetable Finalized",
+                              description:
+                                "Pending change requests have been denied and future change requests are now closed.",
+                            });
+                          } catch (e) {
+                            toast({
+                              title: "Could not finalize timetable",
+                              description: (e as Error).message,
+                              variant: "destructive",
+                            });
+                          } finally {
+                            setFinalizing(false);
+                          }
+                        }}
+                        className="bg-indigo-600 text-white hover:bg-indigo-700"
+                      >
+                        Finalize Timetable
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               )}
-            >
-              {togglingTentative ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Radio className="h-3.5 w-3.5" />
+
+              {isTentative && isFinalized && (
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-3 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Finalized
+                </span>
               )}
-              {isTentative ? "Tentative Active" : "Set as Tentative"}
-            </Button>
+            </>
           )}
           <PdfDownloadMenu
             project={project}
             timetable={project.timetable}
-            isTentative={isTentative}
+            isTentative={isTentative && !isFinalized}
+            isFinalized={isFinalized}
             currentView={
               currentResource
                 ? {
@@ -495,21 +592,29 @@ export function TimetablePage() {
 
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">View:</span>
-          <Select
+          <SearchableSelect
             value={currentResource}
             onValueChange={(v) => setResourceId(v)}
-          >
-            <SelectTrigger className="h-9 w-56">
-              <SelectValue placeholder="Select…" />
-            </SelectTrigger>
-            <SelectContent>
-              {resources.map((r) => (
-                <SelectItem key={r.id} value={r.id}>
-                  {r.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            placeholder="Select…"
+            searchPlaceholder={
+              view === "teacher"
+                ? "Search teacher by initial or name…"
+                : view === "student"
+                  ? "Search student group or section…"
+                  : "Search room…"
+            }
+            className="w-64"
+            options={resources.map((r) => ({
+              value: r.id,
+              label: r.label,
+              badge:
+                "initial" in r && typeof r.initial === "string"
+                  ? r.initial
+                  : "level" in r && typeof r.level === "string"
+                    ? r.level
+                    : undefined,
+            }))}
+          />
         </div>
       </div>
 
@@ -724,10 +829,13 @@ function TimetableMatrix({
               <th className="sticky left-0 z-10 min-w-[80px] border-b border-r border-border bg-muted/60 px-3 py-2 text-left font-medium text-muted-foreground">
                 Time
               </th>
-              {days.map((d) => (
+              {days.map((d, di) => (
                 <th
                   key={d}
-                  className="min-w-[150px] border-b border-r border-border bg-muted/60 px-3 py-2 text-center font-semibold last:border-r-0"
+                  className={cn(
+                    "min-w-[150px] border-b border-border bg-muted/60 px-3 py-2 text-center font-semibold",
+                    di < days.length - 1 && "border-r"
+                  )}
                 >
                   {d}
                 </th>
@@ -747,11 +855,15 @@ function TimetableMatrix({
                   if (blocked[hi][di]) return null;
 
                   const cellEntries = starts[hi][di];
+                  const isLastCol = di === days.length - 1;
                   if (cellEntries.length === 0) {
                     return (
                       <td
                         key={d}
-                        className="border-b border-r border-border p-1 last:border-r-0"
+                        className={cn(
+                          "border-b border-border p-1",
+                          !isLastCol && "border-r"
+                        )}
                       >
                         <DropCell
                           day={d}
@@ -767,15 +879,15 @@ function TimetableMatrix({
                   return (
                     <td
                       key={d}
-                      className="border-b border-r border-border p-1 align-top last:border-r-0"
+                      className={cn(
+                        "border-b border-border p-1 align-top",
+                        !isLastCol && "border-r"
+                      )}
                       rowSpan={rows}
                     >
-                      {/* Height is computed rather than inherited: a plain
-                          h-full collapses to content height here, which is why
-                          multi-hour cards used to cover only their first row. */}
                       <div
                         className="flex flex-col gap-1"
-                        style={{ height: rows * ROW_HEIGHT - CELL_PADDING }}
+                        style={{ minHeight: rows * ROW_HEIGHT - CELL_PADDING }}
                       >
                         {cellEntries.map((entry) => (
                           <DraggableActivityCell
@@ -800,7 +912,10 @@ function TimetableMatrix({
       </div>
       <DragOverlay>
         {activeEntry ? (
-          <div className="rotate-2 opacity-80 shadow-lg">
+          <div
+            style={{ width: 175, minHeight: ROW_HEIGHT - CELL_PADDING }}
+            className="flex flex-col rotate-2 opacity-85 shadow-lg"
+          >
             <ActivityCell entry={activeEntry} onClick={() => {}} />
           </div>
         ) : null}
@@ -890,7 +1005,7 @@ function DraggableActivityCell({
       {...listeners}
       {...attributes}
       className={cn(
-        "min-h-0 flex-1 rounded-md transition-opacity",
+        "flex min-h-0 flex-1 flex-col rounded-md transition-opacity",
         isDragging && "opacity-40",
         isOver &&
           (swapFree
@@ -929,7 +1044,7 @@ function ActivityCell({
         }
       }}
       className={cn(
-        "group flex h-full w-full flex-col overflow-hidden rounded-md border-l-4 p-2 text-left transition-shadow hover:shadow-md",
+        "group flex w-full flex-1 flex-col rounded-md border-l-4 px-2 py-1.5 text-left transition-shadow hover:shadow-md",
         entry.locked
           ? "cursor-pointer ring-1 ring-inset ring-primary/40"
           : "cursor-grab active:cursor-grabbing"
@@ -939,8 +1054,11 @@ function ActivityCell({
         backgroundColor: `${color}14`,
       }}
     >
-      <div className="flex items-start justify-between gap-1">
-        <span className="text-xs font-semibold leading-tight">
+      <div className="flex shrink-0 items-start justify-between gap-1">
+        <span
+          className="truncate text-xs font-semibold leading-tight"
+          title={entry.subjectName || "(no subject)"}
+        >
           {entry.subjectName || "(no subject)"}
         </span>
         <div className="flex shrink-0 items-center gap-0.5">
@@ -980,21 +1098,30 @@ function ActivityCell({
         </div>
       </div>
       {entry.teacherNames.length > 0 && (
-        <span className="mt-0.5 text-[10px] text-muted-foreground">
+        <span
+          className="mt-0.5 block shrink-0 truncate text-[10px] leading-tight text-muted-foreground"
+          title={entry.teacherNames.join(", ")}
+        >
           {entry.teacherNames.join(", ")}
         </span>
       )}
       {entry.room && (
-        <span className="text-[10px] text-muted-foreground">
+        <span
+          className="block shrink-0 truncate text-[10px] leading-tight text-muted-foreground"
+          title={entry.room}
+        >
           📍 {entry.room}
         </span>
       )}
       {entry.studentNames.length > 0 && (
-        <span className="mt-0.5 line-clamp-2 text-[10px] text-muted-foreground">
+        <span
+          className="mt-0.5 block shrink-0 truncate text-[10px] leading-tight text-muted-foreground"
+          title={entry.studentNames.join(", ")}
+        >
           {entry.studentNames.join(", ")}
         </span>
       )}
-      <span className="mt-auto pt-1 text-[9px] uppercase tracking-wide text-muted-foreground/70">
+      <span className="mt-auto shrink-0 pt-0.5 text-[9px] leading-none uppercase tracking-wide text-muted-foreground/70">
         #{entry.activityId} · {entry.duration}h
       </span>
     </div>

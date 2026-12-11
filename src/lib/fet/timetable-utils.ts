@@ -135,10 +135,12 @@ export function buildMatrix(
     for (let di = 0; di < days.length; di++) {
       if (!blocked[hi][di] || starts[hi][di].length === 0) continue;
       const orphans = starts[hi][di];
+      const orphanSpan = span[hi][di];
       starts[hi][di] = [];
       for (let back = hi - 1; back >= 0; back--) {
-        if (starts[back][di].length > 0) {
+        if (!blocked[back][di] && starts[back][di].length > 0) {
           starts[back][di].push(...orphans);
+          span[back][di] = Math.max(span[back][di], hi - back + orphanSpan);
           break;
         }
       }

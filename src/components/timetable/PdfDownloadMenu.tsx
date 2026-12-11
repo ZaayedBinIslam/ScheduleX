@@ -26,13 +26,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Button } from "@/components/ui/button";
 import {
   FileDown,
@@ -47,6 +41,7 @@ interface PdfDownloadMenuProps {
   project: Project;
   timetable: Timetable;
   isTentative?: boolean;
+  isFinalized?: boolean;
   timetableLabel?: string;
   /** Currently active filter on the page, enabling 1-click "Current View PDF" export. */
   currentView?: {
@@ -62,6 +57,7 @@ export function PdfDownloadMenu({
   project,
   timetable,
   isTentative,
+  isFinalized,
   timetableLabel,
   currentView,
   size = "sm",
@@ -97,11 +93,13 @@ export function PdfDownloadMenu({
     if (pickerKind === "teacher") {
       downloadTeacherTimetablePdf(project, timetable, selectedId, {
         isTentative,
+        isFinalized,
         timetableLabel,
       });
     } else {
       downloadSectionTimetablePdf(project, timetable, selectedId, {
         isTentative,
+        isFinalized,
         timetableLabel,
       });
     }
@@ -136,14 +134,14 @@ export function PdfDownloadMenu({
                         project,
                         timetable,
                         currentView.id,
-                        { isTentative, timetableLabel }
+                        { isTentative, isFinalized, timetableLabel }
                       );
                     } else {
                       downloadSectionTimetablePdf(
                         project,
                         timetable,
                         currentView.id,
-                        { isTentative, timetableLabel }
+                        { isTentative, isFinalized, timetableLabel }
                       );
                     }
                   }}
@@ -167,6 +165,7 @@ export function PdfDownloadMenu({
             onClick={() =>
               downloadWholeTimetablePdf(project, timetable, {
                 isTentative,
+                isFinalized,
                 timetableLabel,
               })
             }
@@ -235,24 +234,31 @@ export function PdfDownloadMenu({
                   ? "Select Teacher (Initial — Name)"
                   : "Select Class / Section"}
               </label>
-              <Select value={selectedId} onValueChange={setSelectedId}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Choose…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {pickerKind === "teacher"
-                    ? teachers.map((t) => (
-                        <SelectItem key={t.id} value={t.id}>
-                          {t.label}
-                        </SelectItem>
-                      ))
-                    : sections.map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.label}
-                        </SelectItem>
-                      ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                value={selectedId}
+                onValueChange={setSelectedId}
+                placeholder="Choose…"
+                searchPlaceholder={
+                  pickerKind === "teacher"
+                    ? "Search teacher by initial or name…"
+                    : "Search class, group, or section…"
+                }
+                options={
+                  pickerKind === "teacher"
+                    ? teachers.map((t) => ({
+                        value: t.id,
+                        label: t.label,
+                        badge: t.initial,
+                        keywords: [t.name, t.initial],
+                      }))
+                    : sections.map((s) => ({
+                        value: s.id,
+                        label: s.label,
+                        badge: s.level,
+                        keywords: [s.shortName, s.yearName],
+                      }))
+                }
+              />
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setPickerKind(null)}>

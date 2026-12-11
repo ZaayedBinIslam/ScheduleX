@@ -14,6 +14,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import {
+  bindPortalResourceApi,
   cancelChangeRequest,
   createChangeRequest,
   fetchChangeRequests,
@@ -32,20 +33,23 @@ import {
   type Conflict,
 } from "@/lib/fet/timetable-utils";
 import { PdfDownloadMenu } from "@/components/timetable/PdfDownloadMenu";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { toast } from "@/hooks/use-toast";
 import {
   AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
-  BookOpen,
   CalendarClock,
   CheckCircle2,
   Clock,
   GraduationCap,
+  Link2,
   Loader2,
+  Lock,
   Move,
   RefreshCw,
   Send,
+  ShieldCheck,
   Trash2,
   Users,
   X,
@@ -60,6 +64,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -68,7 +83,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
-const ROW_HEIGHT = 72;
+const ROW_HEIGHT = 88;
 const CELL_PADDING = 8;
 
 interface ProposedChange {
@@ -85,14 +100,14 @@ export function PortalTimetableView({
   role: "teacher" | "student";
 }) {
   const isTeacher = role === "teacher";
-  const storageKey = isTeacher
-    ? "schedulex_portal_teacher_id"
-    : "schedulex_portal_student_id";
 
   const [bundle, setBundle] = useState<TentativeTimetableBundle | null>(null);
   const [requests, setRequests] = useState<ScheduleChangeRequest[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState<string>("");
+
+  // Unbound candidate selection & binding progress
+  const [candidateId, setCandidateId] = useState<string>("");
+  const [bindingBusy, setBindingBusy] = useState(false);
 
   // Proposal dialog state
   const [proposal, setProposal] = useState<ProposedChange | null>(null);
@@ -113,7 +128,7 @@ export function PortalTimetableView({
       setRequests(reqs);
     } catch (e) {
       toast({
-        title: "Could not load tentative timetable",
+        title: "Could not load timetable",
         description: (e as Error).message,
         variant: "destructive",
       });
@@ -124,54 +139,97 @@ export function PortalTimetableView({
 
   useEffect(() => {
     void loadData();
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) setSelectedId(saved);
-    } catch {
-      /* ignore */
-    }
-  }, [storageKey]);
+  }, []);
 
   const project = bundle?.project ?? null;
   const entries = bundle?.timetable.entries ?? [];
+  const binding = bundle?.binding ?? null;
+  const isBound = Boolean(binding);
+  const isFinalized = Boolean(bundle?.isFinalized);
 
   const teacherList = useMemo(
     () => (project ? teacherResources(project) : []),
     [project]
   );
+
   const studentList = useMemo(() => {
     if (!project) return [];
     const all = studentResources(project);
-    // Prefer Groups and Subgroups first for class representatives, keeping Year options available
-    const groupsAndSubs = all.filter((s) => s.level !== "year");
-    return groupsAndSubs.length > 0 ? [...groupsAndSubs, ...all.filter((s) => s.level === "year")] : all;
+    const groups = all.filter((s) => s.level === "group");
+    const subgroups = all.filter((s) => s.level === "subgroup");
+    const years = all.filter((s) => s.level === "year");
+    return [...groups, ...subgroups, ...years];
   }, [project]);
 
-  const activeResourceId = useMemo(() => {
-    const list = isTeacher ? teacherList : studentList;
-    if (selectedId && list.some((item) => item.id === selectedId)) {
-      return selectedId;
+  const dropdownOptions = useMemo(() => {
+    if (isTeacher) {
+      return teacherList.map((t) => ({
+        value: t.id,
+        label: t.label,
+        badge: t.initial,
+        keywords: [t.name, t.initial],
+      }));
     }
-    return list[0]?.id ?? "";
-  }, [isTeacher, teacherList, studentList, selectedId]);
+    return studentList.map((s) => ({
+      value: s.id,
+      label: s.label,
+      badge: s.level,
+      keywords: [s.shortName, s.yearName],
+    }));
+  }, [isTeacher, teacherList, studentList]);
 
-  const handleSelectResource = (id: string) => {
-    setSelectedId(id);
-    try {
-      localStorage.setItem(storageKey, id);
-    } catch {
-      /* ignore */
+  // Once bound, the user is locked to binding.resourceId for this timetable period.
+  // Before binding, they can select a candidate to preview before confirming.
+  const activeResourceId = useMemo(() => {
+    if (binding) return binding.resourceId;
+    if (
+      candidateId &&
+      dropdownOptions.some((opt) => opt.value === candidateId)
+    ) {
+      return candidateId;
     }
-  };
+    return "";
+  }, [binding, candidateId, dropdownOptions]);
 
   const activeResourceLabel = useMemo(() => {
-    if (isTeacher) {
-      return (
-        teacherList.find((t) => t.id === activeResourceId)?.label ?? ""
+    if (binding) {
+      const liveMatch = dropdownOptions.find(
+        (o) => o.value === binding.resourceId
       );
+      return liveMatch?.label ?? binding.resourceLabel;
     }
-    return studentList.find((s) => s.id === activeResourceId)?.label ?? "";
-  }, [isTeacher, teacherList, studentList, activeResourceId]);
+    return (
+      dropdownOptions.find((o) => o.value === activeResourceId)?.label ?? ""
+    );
+  }, [binding, dropdownOptions, activeResourceId]);
+
+  const handleConfirmBind = async () => {
+    if (!bundle || !candidateId) return;
+    setBindingBusy(true);
+    try {
+      const createdBinding = await bindPortalResourceApi({
+        timetableId: bundle.timetableId,
+        resourceId: candidateId,
+      });
+      setBundle((prev) =>
+        prev ? { ...prev, binding: createdBinding } : prev
+      );
+      toast({
+        title: isTeacher
+          ? "Teacher Profile Bound"
+          : "Student Group Bound",
+        description: `Your account is now bound to "${createdBinding.resourceLabel}" for this timetable period.`,
+      });
+    } catch (e) {
+      toast({
+        title: "Could not bind selection",
+        description: (e as Error).message,
+        variant: "destructive",
+      });
+    } finally {
+      setBindingBusy(false);
+    }
+  };
 
   const matrix = useMemo(() => {
     if (!project || !activeResourceId) return null;
@@ -195,6 +253,26 @@ export function PortalTimetableView({
     targetHour: string
   ) => {
     if (!project) return;
+    if (isFinalized) {
+      toast({
+        title: "Timetable Finalized",
+        description:
+          "This timetable has been finalized by the Scheduler. Change requests are denied.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!isBound) {
+      toast({
+        title: isTeacher
+          ? "Bind your teacher name first"
+          : "Bind your student group first",
+        description:
+          "Confirm your binding above before submitting schedule change requests.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (entry.day === targetDay && entry.hour === targetHour) return;
 
     const hourNames = project.hours.map((h) => h.name);
@@ -233,14 +311,14 @@ export function PortalTimetableView({
   };
 
   const handleSubmitProposal = async () => {
-    if (!proposal || !bundle || !activeResourceId) return;
+    if (!proposal || !bundle || !binding) return;
     setSubmitting(true);
     try {
       const created = await createChangeRequest({
         timetableId: bundle.timetableId,
-        resourceKind: isTeacher ? "teacher" : "student",
-        resourceId: activeResourceId,
-        resourceLabel: activeResourceLabel || activeResourceId,
+        resourceKind: binding.resourceKind,
+        resourceId: binding.resourceId,
+        resourceLabel: binding.resourceLabel,
         activityId: proposal.entry.activityId,
         toDay: proposal.toDay,
         toHour: proposal.toHour,
@@ -257,7 +335,7 @@ export function PortalTimetableView({
       });
     } catch (e) {
       toast({
-        title: "Could not submit request",
+        title: "Change request denied",
         description: (e as Error).message,
         variant: "destructive",
       });
@@ -287,7 +365,7 @@ export function PortalTimetableView({
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-muted-foreground">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm">Loading Tentative Timetable…</p>
+        <p className="text-sm">Loading Timetable…</p>
       </div>
     );
   }
@@ -303,8 +381,9 @@ export function PortalTimetableView({
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           The academic Scheduler has not yet assigned a Tentative Timetable.
-          Once a timetable is marked tentative, you will be able to view your
-          schedule, download PDFs, and drag class periods to request changes.
+          Once a timetable is marked tentative, you will be able to bind your{" "}
+          {isTeacher ? "teacher profile" : "student group"}, view your schedule,
+          download PDFs, and request period changes.
         </p>
         <Button onClick={loadData} variant="outline" className="mt-6 gap-1.5">
           <RefreshCw className="h-4 w-4" />
@@ -313,6 +392,8 @@ export function PortalTimetableView({
       </div>
     );
   }
+
+  const readOnly = !isBound || isFinalized;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 space-y-6">
@@ -345,18 +426,32 @@ export function PortalTimetableView({
                   ? "Teacher Timetable Portal"
                   : "Student Class Representative Portal"}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                Tentative Timetable · {bundle.timetableName}
-              </span>
+
+              {isFinalized ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Finalized Timetable · {bundle.timetableName}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  Tentative Timetable · {bundle.timetableName}
+                </span>
+              )}
             </div>
 
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               {project.institution.name || project.name}
             </h1>
             <p className="max-w-2xl text-sm text-muted-foreground">
-              {isTeacher
-                ? "Select your Teacher Initial below to view your tentative classes. Drag any class period onto another period (or click a class card) to request a schedule change."
-                : "Select your Class / Section below to view your tentative timetable. Drag any class period onto another period (or click a class card) to request a change on behalf of your class."}
+              {isFinalized
+                ? "This routine has been finalized by the Scheduler. You can view your bound schedule and download PDFs, while new schedule change requests are closed."
+                : isBound
+                  ? isTeacher
+                    ? "Your account is bound to your teacher schedule for this tentative period. Drag any class period onto another slot (or click a class card) to request a schedule change."
+                    : "Your account is bound to your student group for this routine period. Drag any class period onto another slot (or click a class card) to request a change."
+                  : isTeacher
+                    ? "Search and select your Teacher Name below to bind your account for this tentative timetable period."
+                    : "Search and select your Student Group below to bind your account for this routine period."}
             </p>
           </div>
 
@@ -364,7 +459,8 @@ export function PortalTimetableView({
             <PdfDownloadMenu
               project={project}
               timetable={bundle.timetable}
-              isTentative
+              isTentative={!isFinalized}
+              isFinalized={isFinalized}
               timetableLabel={bundle.timetableName}
               currentView={
                 activeResourceId
@@ -389,125 +485,179 @@ export function PortalTimetableView({
         </div>
       </section>
 
-      {/* Initial / Section Picker */}
-      <section className="rounded-xl border border-border bg-card p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Finalized Notice Banner */}
+      {isFinalized && (
+        <div className="flex items-start gap-3 rounded-xl border border-indigo-500/40 bg-indigo-500/10 p-4 text-sm">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
           <div>
-            <h2 className="text-sm font-semibold">
-              {isTeacher
-                ? "Select Your Teacher Initial"
-                : "Select Your Class / Section"}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {isTeacher
-                ? "Click your initial badge or choose from the dropdown"
-                : "Click your section/group badge or choose from the dropdown"}
+            <div className="font-semibold text-indigo-900 dark:text-indigo-200">
+              Timetable Finalized — Change Requests Closed
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              The Scheduler finalized this timetable
+              {bundle.finalizedAt
+                ? ` on ${new Date(bundle.finalizedAt).toLocaleString()}`
+                : ""}
+              . Any new schedule change requests are automatically denied.
             </p>
           </div>
-
-          <Select
-            value={activeResourceId}
-            onValueChange={handleSelectResource}
-          >
-            <SelectTrigger className="h-9 w-64">
-              <SelectValue placeholder="Choose…" />
-            </SelectTrigger>
-            <SelectContent>
-              {isTeacher
-                ? teacherList.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.label}
-                    </SelectItem>
-                  ))
-                : studentList.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.label}
-                    </SelectItem>
-                  ))}
-            </SelectContent>
-          </Select>
         </div>
+      )}
 
-        {/* Quick Pills */}
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          {isTeacher
-            ? teacherList.map((t) => {
-                const active = t.id === activeResourceId;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => handleSelectResource(t.id)}
-                    title={t.label}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all",
-                      active
-                        ? "border-emerald-500 bg-emerald-600 text-white shadow-sm"
-                        : "border-border bg-background text-foreground hover:bg-accent"
-                    )}
-                  >
-                    <span className="font-mono font-bold">{t.initial}</span>
-                    <span
-                      className={cn(
-                        "text-[11px] font-normal",
-                        active ? "text-emerald-100" : "text-muted-foreground"
-                      )}
-                    >
-                      {t.name}
-                    </span>
-                  </button>
-                );
-              })
-            : studentList.slice(0, 18).map((s) => {
-                const active = s.id === activeResourceId;
-                return (
-                  <button
-                    key={s.id}
-                    onClick={() => handleSelectResource(s.id)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all",
-                      active
-                        ? "border-sky-500 bg-sky-600 text-white shadow-sm"
-                        : "border-border bg-background text-foreground hover:bg-accent"
-                    )}
-                  >
-                    <BookOpen className="h-3 w-3 opacity-80" />
-                    <span>{s.shortName}</span>
-                    <span
-                      className={cn(
-                        "text-[10px] font-normal uppercase",
-                        active ? "text-sky-100" : "text-muted-foreground"
-                      )}
-                    >
-                      {s.level}
-                    </span>
-                  </button>
-                );
-              })}
-        </div>
-      </section>
+      {/* Binding Section: Either One-Time Searchable Selector OR Locked Bound Badge */}
+      {binding ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+          <div className="flex items-center gap-3">
+            <span
+              className={cn(
+                "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
+                isTeacher
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+              )}
+            >
+              <Lock className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {isTeacher ? "Bound Teacher Profile" : "Bound Student Group"}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Locked for Routine Period
+                </span>
+              </div>
+              <div className="mt-0.5 text-base font-bold">
+                {activeResourceLabel}
+              </div>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Bound on {new Date(binding.createdAt).toLocaleDateString()} for{" "}
+            <strong>{bundle.timetableName}</strong>
+          </p>
+        </section>
+      ) : (
+        <section className="rounded-xl border-2 border-primary/30 bg-card p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1 max-w-xl">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                <Link2 className="h-3.5 w-3.5" />
+                One-Time Routine Binding Required
+              </div>
+              <h2 className="text-base font-semibold">
+                {isTeacher
+                  ? "Select Your Teacher Name to Bind Your Schedule"
+                  : "Select Your Student Group to Bind Your Routine"}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {isTeacher
+                  ? "Search and select your teacher name from the list below. Once confirmed, your account will be permanently bound to that teacher for the period of this tentative timetable."
+                  : "Search and select your class / student group from the list below. Once confirmed, your account will be permanently bound to that group for this routine period."}
+              </p>
+            </div>
 
-      {/* Drag-and-Drop Timetable Matrix */}
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <SearchableSelect
+                value={candidateId}
+                onValueChange={setCandidateId}
+                placeholder={
+                  isTeacher
+                    ? "Select teacher name…"
+                    : "Select student group…"
+                }
+                searchPlaceholder={
+                  isTeacher
+                    ? "Search teacher by initial or name…"
+                    : "Search student group or section…"
+                }
+                className="w-full sm:w-72"
+                options={dropdownOptions}
+              />
+
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    disabled={!candidateId || bindingBusy}
+                    className="gap-1.5 shrink-0"
+                  >
+                    {bindingBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Link2 className="h-4 w-4" />
+                    )}
+                    Confirm & Bind
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>
+                      Bind to &ldquo;{activeResourceLabel}&rdquo;?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will bind your account to{" "}
+                      <strong>{activeResourceLabel}</strong> for the entire
+                      period of <strong>{bundle.timetableName}</strong>. You
+                      will only be able to view and request schedule changes for
+                      this {isTeacher ? "teacher" : "student group"} and cannot
+                      switch to another one during this routine period.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleConfirmBind}>
+                      Confirm Binding
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+          </div>
+
+          {candidateId && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+              Previewing <strong>{activeResourceLabel}</strong> below. Click{" "}
+              <strong>Confirm &amp; Bind</strong> above to lock in this{" "}
+              {isTeacher ? "teacher profile" : "student group"} and enable
+              schedule change requests.
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Timetable Matrix */}
       {matrix && activeResourceId ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground px-1">
             <div className="flex items-center gap-2">
-              <Move className="h-3.5 w-3.5 text-primary" />
+              {readOnly ? (
+                <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+              ) : (
+                <Move className="h-3.5 w-3.5 text-primary" />
+              )}
               <span>
                 Showing <strong>{matrix.filtered.length}</strong> scheduled
-                class(es) for <strong>{activeResourceLabel}</strong>. Drag any
-                class to another period to request a change.
+                class(es) for <strong>{activeResourceLabel}</strong>.{" "}
+                {isFinalized
+                  ? "Routine is finalized (view-only)."
+                  : !isBound
+                    ? "Confirm binding above to request changes."
+                    : "Drag any class to another period (or click a card) to request a change."}
               </span>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm border border-emerald-500 bg-emerald-500/25" />
-                Conflict-free slot
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm border border-amber-500 bg-amber-500/25" />
-                Has clash (still requestable)
-              </span>
-            </div>
+            {!readOnly && (
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm border border-emerald-500 bg-emerald-500/25" />
+                  Conflict-free slot
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm border border-amber-500 bg-amber-500/25" />
+                  Has clash (still requestable)
+                </span>
+              </div>
+            )}
           </div>
 
           <PortalDraggableMatrix
@@ -515,8 +665,28 @@ export function PortalTimetableView({
             project={project}
             allEntries={entries}
             pendingActivityIds={pendingActivityIds}
+            readOnly={readOnly}
             onProposeMove={openProposal}
             onClickEntry={(entry) => {
+              if (isFinalized) {
+                toast({
+                  title: "Timetable Finalized",
+                  description:
+                    "This timetable has been finalized. Change requests are denied.",
+                  variant: "destructive",
+                });
+                return;
+              }
+              if (!isBound) {
+                toast({
+                  title: isTeacher
+                    ? "Bind your teacher profile first"
+                    : "Bind your student group first",
+                  description:
+                    "Click Confirm & Bind above before submitting change requests.",
+                });
+                return;
+              }
               setManualEntry(entry);
               setManualDay(entry.day);
               setManualHour(entry.hour);
@@ -525,8 +695,9 @@ export function PortalTimetableView({
         </div>
       ) : (
         <div className="rounded-xl border border-dashed border-border bg-card p-12 text-center text-sm text-muted-foreground">
-          Select a {isTeacher ? "teacher initial" : "class / section"} above to
-          view its timetable.
+          {isTeacher
+            ? "Search and select your teacher name above to preview and bind your timetable."
+            : "Search and select your student group above to preview and bind your timetable."}
         </div>
       )}
 
@@ -547,8 +718,9 @@ export function PortalTimetableView({
 
         {requests.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
-            You haven&apos;t submitted any change requests yet. Drag any class
-            card above onto a new time slot to create one.
+            {isFinalized
+              ? "No change requests were submitted before this timetable was finalized."
+              : "You haven't submitted any change requests yet. Bind your schedule and drag a class card onto a new time slot to create one."}
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -594,7 +766,7 @@ export function PortalTimetableView({
                   )}
                 </div>
 
-                {r.status === "pending" && (
+                {r.status === "pending" && !isFinalized && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -735,7 +907,7 @@ export function PortalTimetableView({
       )}
 
       {/* Click-to-Request Fallback Dialog */}
-      {manualEntry && (
+      {manualEntry && !readOnly && (
         <Dialog
           open={Boolean(manualEntry)}
           onOpenChange={(o) => !o && setManualEntry(null)}
@@ -818,6 +990,7 @@ function PortalDraggableMatrix({
   project,
   allEntries,
   pendingActivityIds,
+  readOnly,
   onProposeMove,
   onClickEntry,
 }: {
@@ -825,6 +998,7 @@ function PortalDraggableMatrix({
   project: Project;
   allEntries: TimetableEntry[];
   pendingActivityIds: Set<number>;
+  readOnly: boolean;
   onProposeMove: (entry: TimetableEntry, day: string, hour: string) => void;
   onClickEntry: (entry: TimetableEntry) => void;
 }) {
@@ -840,7 +1014,7 @@ function PortalDraggableMatrix({
     : null;
 
   const slotStatus = useMemo(() => {
-    if (!activeEntry) return null;
+    if (!activeEntry || readOnly) return null;
     const map = new Map<string, "free" | "clash">();
     for (const d of days) {
       for (let hi = 0; hi < hours.length; hi++) {
@@ -861,16 +1035,17 @@ function PortalDraggableMatrix({
       }
     }
     return map;
-  }, [activeEntry, days, hours, filtered, allEntries, project]);
+  }, [activeEntry, readOnly, days, hours, filtered, allEntries, project]);
 
   const handleDragStart = (e: DragStartEvent) => {
+    if (readOnly) return;
     setActiveId(String(e.active.id));
   };
 
   const handleDragEnd = (e: DragEndEvent) => {
     const dragged = activeEntry;
     setActiveId(null);
-    if (!dragged || !e.over) return;
+    if (readOnly || !dragged || !e.over) return;
     const parts = String(e.over.id).split("::");
     if (parts.length !== 3 || parts[0] !== "drop") return;
     const [, day, hour] = parts;
@@ -892,10 +1067,13 @@ function PortalDraggableMatrix({
               <th className="sticky left-0 z-10 min-w-[84px] border-b border-r border-border bg-muted/60 px-3 py-2.5 text-left font-medium text-muted-foreground">
                 Period
               </th>
-              {days.map((d) => (
+              {days.map((d, di) => (
                 <th
                   key={d}
-                  className="min-w-[155px] border-b border-r border-border bg-muted/60 px-3 py-2.5 text-center font-semibold last:border-r-0"
+                  className={cn(
+                    "min-w-[155px] border-b border-border bg-muted/60 px-3 py-2.5 text-center font-semibold",
+                    di < days.length - 1 && "border-r"
+                  )}
                 >
                   {d}
                 </th>
@@ -912,16 +1090,21 @@ function PortalDraggableMatrix({
                   if (blocked[hi][di]) return null;
                   const cellEntries = starts[hi][di];
                   const state = slotStatus?.get(`${d}::${h}`) ?? null;
+                  const isLastCol = di === days.length - 1;
 
                   if (cellEntries.length === 0) {
                     return (
                       <td
                         key={d}
-                        className="border-b border-r border-border p-1 last:border-r-0"
+                        className={cn(
+                          "border-b border-border p-1",
+                          !isLastCol && "border-r"
+                        )}
                       >
                         <PortalDropCell
                           day={d}
                           hour={h}
+                          disabled={readOnly}
                           dragging={Boolean(activeId)}
                           slotState={state}
                         />
@@ -933,12 +1116,15 @@ function PortalDraggableMatrix({
                   return (
                     <td
                       key={d}
-                      className="border-b border-r border-border p-1 align-top last:border-r-0"
+                      className={cn(
+                        "border-b border-border p-1 align-top",
+                        !isLastCol && "border-r"
+                      )}
                       rowSpan={rows}
                     >
                       <div
                         className="flex flex-col gap-1"
-                        style={{ height: rows * ROW_HEIGHT - CELL_PADDING }}
+                        style={{ minHeight: rows * ROW_HEIGHT - CELL_PADDING }}
                       >
                         {cellEntries.map((entry) => (
                           <PortalDraggableCard
@@ -946,6 +1132,7 @@ function PortalDraggableMatrix({
                             entry={entry}
                             day={d}
                             hour={h}
+                            readOnly={readOnly}
                             isDragging={activeId === String(entry.activityId)}
                             hasPending={pendingActivityIds.has(entry.activityId)}
                             slotState={state}
@@ -964,8 +1151,15 @@ function PortalDraggableMatrix({
 
       <DragOverlay>
         {activeEntry ? (
-          <div className="rotate-2 opacity-90 shadow-xl">
-            <PortalCardBody entry={activeEntry} hasPending={false} />
+          <div
+            style={{ width: 175, minHeight: ROW_HEIGHT - CELL_PADDING }}
+            className="flex flex-col rotate-2 opacity-90 shadow-xl"
+          >
+            <PortalCardBody
+              entry={activeEntry}
+              hasPending={false}
+              readOnly={false}
+            />
           </div>
         ) : null}
       </DragOverlay>
@@ -976,16 +1170,19 @@ function PortalDraggableMatrix({
 function PortalDropCell({
   day,
   hour,
+  disabled,
   dragging,
   slotState,
 }: {
   day: string;
   hour: string;
+  disabled: boolean;
   dragging: boolean;
   slotState: "free" | "clash" | null;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `drop::${day}::${hour}`,
+    disabled,
   });
 
   return (
@@ -1019,6 +1216,7 @@ function PortalDraggableCard({
   entry,
   day,
   hour,
+  readOnly,
   isDragging,
   hasPending,
   slotState,
@@ -1027,6 +1225,7 @@ function PortalDraggableCard({
   entry: TimetableEntry;
   day: string;
   hour: string;
+  readOnly: boolean;
   isDragging: boolean;
   hasPending: boolean;
   slotState: "free" | "clash" | null;
@@ -1035,9 +1234,11 @@ function PortalDraggableCard({
   const { setNodeRef: setDragRef, listeners, attributes, transform } =
     useDraggable({
       id: String(entry.activityId),
+      disabled: readOnly,
     });
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `drop::${day}::${hour}`,
+    disabled: readOnly,
   });
 
   const style = transform
@@ -1055,15 +1256,20 @@ function PortalDraggableCard({
       {...attributes}
       onClick={onClick}
       className={cn(
-        "min-h-0 flex-1 rounded-md transition-opacity",
+        "flex min-h-0 flex-1 flex-col rounded-md transition-opacity",
         isDragging && "opacity-40",
         isOver &&
+          !readOnly &&
           (slotState === "free"
             ? "ring-2 ring-emerald-500 ring-offset-1"
             : "ring-2 ring-amber-500 ring-offset-1")
       )}
     >
-      <PortalCardBody entry={entry} hasPending={hasPending} />
+      <PortalCardBody
+        entry={entry}
+        hasPending={hasPending}
+        readOnly={readOnly}
+      />
     </div>
   );
 }
@@ -1071,21 +1277,31 @@ function PortalDraggableCard({
 function PortalCardBody({
   entry,
   hasPending,
+  readOnly,
 }: {
   entry: TimetableEntry;
   hasPending: boolean;
+  readOnly: boolean;
 }) {
   const color = subjectColor(entry.subjectName);
   return (
     <div
-      className="group flex h-full w-full cursor-grab flex-col overflow-hidden rounded-md border-l-4 p-2 text-left transition-shadow hover:shadow-md active:cursor-grabbing"
+      className={cn(
+        "group flex w-full flex-1 flex-col rounded-md border-l-4 px-2 py-1.5 text-left transition-shadow hover:shadow-md",
+        readOnly
+          ? "cursor-default"
+          : "cursor-grab active:cursor-grabbing"
+      )}
       style={{
         borderLeftColor: color,
         backgroundColor: `${color}16`,
       }}
     >
-      <div className="flex items-start justify-between gap-1">
-        <span className="text-xs font-semibold leading-tight">
+      <div className="flex shrink-0 items-start justify-between gap-1">
+        <span
+          className="truncate text-xs font-semibold leading-tight"
+          title={entry.subjectName || "Class"}
+        >
           {entry.subjectName || "Class"}
         </span>
         <div className="flex items-center gap-1 shrink-0">
@@ -1097,26 +1313,37 @@ function PortalCardBody({
               Req.
             </span>
           )}
-          <Move className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-60" />
+          {!readOnly && (
+            <Move className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-60" />
+          )}
         </div>
       </div>
 
       {entry.teacherNames.length > 0 && (
-        <span className="mt-0.5 truncate text-[10px] text-muted-foreground">
+        <span
+          className="mt-0.5 block shrink-0 truncate text-[10px] leading-tight text-muted-foreground"
+          title={entry.teacherNames.join(", ")}
+        >
           {entry.teacherNames.join(", ")}
         </span>
       )}
       {entry.room && (
-        <span className="text-[10px] text-muted-foreground">
+        <span
+          className="block shrink-0 truncate text-[10px] leading-tight text-muted-foreground"
+          title={entry.room}
+        >
           Room: {entry.room}
         </span>
       )}
       {entry.studentNames.length > 0 && (
-        <span className="mt-0.5 line-clamp-1 text-[10px] text-muted-foreground">
+        <span
+          className="mt-0.5 block shrink-0 truncate text-[10px] leading-tight text-muted-foreground"
+          title={entry.studentNames.join(", ")}
+        >
           {entry.studentNames.join(", ")}
         </span>
       )}
-      <span className="mt-auto pt-0.5 text-[9px] uppercase tracking-wide text-muted-foreground/70">
+      <span className="mt-auto shrink-0 pt-0.5 text-[9px] leading-none uppercase tracking-wide text-muted-foreground/70">
         #{entry.activityId} · {entry.duration}h
       </span>
     </div>

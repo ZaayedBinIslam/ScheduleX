@@ -267,6 +267,8 @@ export interface GeneratedTimetableItem {
   name: string;
   engine: "fet" | "fallback";
   isTentative: boolean;
+  isFinalized: boolean;
+  finalizedAt: string | null;
   timetable: Timetable;
   project: Project;
   pendingRequestsCount: number;
@@ -284,7 +286,7 @@ export async function fetchGeneratedTimetables(): Promise<
 
 export async function updateGeneratedTimetable(
   id: string,
-  payload: { isTentative?: boolean; name?: string }
+  payload: { isTentative?: boolean; isFinalized?: boolean; name?: string }
 ): Promise<GeneratedTimetableItem | null> {
   const res = await fetch(`/api/timetables/${id}`, {
     method: "PATCH",
@@ -300,20 +302,47 @@ export async function deleteGeneratedTimetable(id: string): Promise<void> {
   await json<{ ok: boolean }>(res);
 }
 
-// --- Active Tentative Timetable ---
+// --- Active Tentative Timetable & Resource Binding ---
+
+export interface PortalResourceBinding {
+  id: string;
+  userId: string;
+  timetableId: string;
+  role: "teacher" | "student";
+  resourceKind: "teacher" | "student";
+  resourceId: string;
+  resourceLabel: string;
+  createdAt: string;
+}
 
 export interface TentativeTimetableBundle {
   timetableId: string;
   timetableName: string;
+  isFinalized: boolean;
+  finalizedAt: string | null;
   updatedAt: string;
   project: Project;
   timetable: Timetable;
+  binding: PortalResourceBinding | null;
 }
 
 export async function fetchTentativeTimetable(): Promise<TentativeTimetableBundle | null> {
   const res = await fetch("/api/tentative", { cache: "no-store" });
   const data = await json<{ tentative: TentativeTimetableBundle | null }>(res);
   return data.tentative;
+}
+
+export async function bindPortalResourceApi(payload: {
+  timetableId: string;
+  resourceId: string;
+}): Promise<PortalResourceBinding> {
+  const res = await fetch("/api/tentative", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await json<{ binding: PortalResourceBinding }>(res);
+  return data.binding;
 }
 
 // --- Schedule Change Requests ---
