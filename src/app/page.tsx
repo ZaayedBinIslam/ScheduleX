@@ -35,8 +35,8 @@ export default function Home() {
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-zinc-950 text-zinc-400">
-        <CalendarClock className="h-8 w-8 animate-pulse text-white" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-white text-neutral-500">
+        <CalendarClock className="h-8 w-8 animate-pulse text-[#0A0A0A]" />
         <p className="text-sm">Loading ScheduleX…</p>
       </div>
     );

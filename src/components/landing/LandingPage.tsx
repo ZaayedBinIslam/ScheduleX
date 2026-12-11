@@ -3,276 +3,295 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { motion, AnimatePresence } from "framer-motion";
 import {
-  CalendarClock,
-  Sparkles,
   ArrowRight,
-  CheckCircle2,
-  ShieldCheck,
-  Settings,
-  GraduationCap,
-  BookOpen,
-  FileDown,
-  Cpu,
-  Layers,
-  GitPullRequestArrow,
-  Upload,
-  Lock,
-  Move,
+  ArrowUpRight,
+  CalendarClock,
+  ChevronRight,
   Maximize2,
   X,
-  Radio,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ROLE_LABELS, normalizeRole } from "@/lib/roles";
 
-interface ScreenshotItem {
+interface TourItem {
   id: string;
-  tabLabel: string;
-  badge: string;
+  index: string;
+  label: string;
+  tag: string;
   title: string;
-  description: string;
+  summary: string;
+  quote: string;
+  roleOwner: string;
   src: string;
-  highlights: string[];
+  ctaText: string;
 }
 
-const SCREENSHOTS: ScreenshotItem[] = [
+const PLATFORM_TOUR: TourItem[] = [
   {
     id: "timetable-editor",
-    tabLabel: "Timetable & PDF Export",
-    badge: "Interactive Matrix",
-    title: "Conflict-Free Timetable Grid, Activity Locking & Vector PDF Export",
-    description:
-      "Inspect generated schedules by Teacher, Room, or Student Section. Drag to fine-tune, pin locked periods across regenerations, publish as Tentative, and export crisp A4 PDFs.",
+    index: "01",
+    label: "Timetable & PDF Export",
+    tag: "INTERACTIVE MATRIX",
+    title: "Conflict-checked grid with slot locking & vector PDF output",
+    summary:
+      "Inspect schedules by Teacher, Room, or Student Section. Drag activities to fine-tune, lock settled classes before re-running FET, and download A4 PDFs.",
+    quote:
+      "Export the whole university booklet, a single student section, or an individual teacher's schedule as a crisp landscape PDF in one click.",
+    roleOwner: "Scheduler · Teacher · Student",
     src: "/screenshots/timetable-editor.png",
-    highlights: [
-      "Real-time teacher, room & student conflict detection",
-      "1-click PDF export: Whole Timetable, Single Section, or Teacher",
-      "Pin locked activities before re-running FET",
-    ],
+    ctaText: "Explore Timetable Matrix",
   },
   {
     id: "scheduler-studio",
-    tabLabel: "Scheduler Studio",
-    badge: "Scheduler Role",
-    title: "Manage All Generated Timetables & Publish Tentative Schedules",
-    description:
-      "Every generation run is preserved in the Scheduler Studio. Compare scheduled counts and warnings, then assign one timetable as the live Tentative Timetable for Teachers and Students.",
+    index: "02",
+    label: "Scheduler Studio",
+    tag: "TENTATIVE PUBLISHING",
+    title: "Version every generation run & assign one Tentative Timetable",
+    summary:
+      "Compare scheduled counts, unassigned items, and engine logs across runs, then publish one active Tentative Timetable to faculty and student portals.",
+    quote:
+      "Every FET or fallback generation run is archived automatically so schedulers can switch tentative drafts without losing prior runs.",
+    roleOwner: "Scheduler Role",
     src: "/screenshots/scheduler-studio.png",
-    highlights: [
-      "Lossless .fet XML import & export",
-      "Persistent history of all generated timetable runs",
-      "Global Tentative Timetable publishing toggle",
-    ],
+    ctaText: "Explore Scheduler Studio",
   },
   {
     id: "portal-requests",
-    tabLabel: "Teacher & Student Portal",
-    badge: "Collaborative Workflow",
-    title: "Select by Teacher Initial or Class Section & Drag to Request Changes",
-    description:
-      "Teachers pick their initial (e.g. AHM) and Student Representatives pick their class/section to view the Tentative Timetable, drag any class period to a new slot, and track approval status.",
+    index: "03",
+    label: "Teacher & Student Portal",
+    tag: "DRAG-TO-REQUEST",
+    title: "Filter by Teacher Initial or Class Section & drag to request moves",
+    summary:
+      "Teachers select their initial (AHM, PK, DR) and Student Representatives select their section (1A, 1B) to propose conflict-checked period moves or swaps.",
+    quote:
+      "Valid conflict-free target slots highlight in green during drag. Once approved by the Scheduler, changes reflect immediately across portals.",
+    roleOwner: "Teacher & Student Roles",
     src: "/screenshots/portal-requests.png",
-    highlights: [
-      "Quick filter by Teacher Initial or Class/Section hierarchy",
-      "Green conflict-free slot highlights while dragging",
-      "Instant updates once approved by the Scheduler",
-    ],
+    ctaText: "Explore Role Portals",
   },
   {
     id: "wizard-setup",
-    tabLabel: "9-Step FET Wizard",
-    badge: "Guided Configuration",
-    title: "Structured Academic Data Input with Live Validation",
-    description:
-      "Walk step-by-step from Institution and Days/Hours through Teachers, Subjects, Year › Group › Subgroup hierarchies, Rooms, and 35+ FET Time & Space constraints.",
+    index: "04",
+    label: "9-Step FET Wizard",
+    tag: "DATA & CONSTRAINTS",
+    title: "Guided setup for teachers, hierarchies, rooms & 35+ rules",
+    summary:
+      "Input institution hours, teacher initials and daily workload limits, Year › Group › Subgroup trees, room capacities, and time/space constraints.",
+    quote:
+      "Import existing .fet XML datasets losslessly or build from scratch with live per-step validation before invoking the solver.",
+    roleOwner: "Scheduler Role",
     src: "/screenshots/wizard-setup.png",
-    highlights: [
-      "Teacher initials & per-teacher workload caps",
-      "Automatic roll-up of Year › Group › Subgroup student counts",
-      "Step-level validation checks before generation",
-    ],
+    ctaText: "Explore 9-Step Wizard",
   },
   {
     id: "admin-governance",
-    tabLabel: "Admin Governance",
-    badge: "Admin Role",
-    title: "Centralized User Directory & Role Separation",
-    description:
-      "Platform Administrators oversee all accounts across Admin, Scheduler, Teacher, and Student roles—adding users, maintaining role assignments, and removing stale accounts.",
+    index: "05",
+    label: "Admin Governance",
+    tag: "USER OVERSEER",
+    title: "Centralized directory for Admin, Scheduler, Teacher & Student accounts",
+    summary:
+      "Maintain the platform user list with role filtering, instant search, new user provisioning, role reassignment, and account removal.",
+    quote:
+      "Strict role separation keeps administrative oversight distinct from schedule authoring and faculty/student review portals.",
+    roleOwner: "Admin Role",
     src: "/screenshots/admin-governance.png",
-    highlights: [
-      "Role distribution metrics & instant search",
-      "Provision Admin, Scheduler, Teacher, or Student accounts",
-      "Strict server-enforced RBAC across every API route",
-    ],
+    ctaText: "Explore Admin Portal",
   },
 ];
 
-const FEATURES = [
+const HERO_SLIDES = [
   {
-    icon: Cpu,
-    title: "FET CLI + Built-in Fallback Engine",
-    description:
-      "Generates real .fet XML and executes the C++ FET solver when installed, or seamlessly falls back to ScheduleX's fast deterministic scheduler.",
-    accent: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+    title: "Tentative Publishing",
+    desc: "Generate candidate runs and assign one live Tentative Timetable for faculty and students.",
   },
   {
-    icon: ShieldCheck,
-    title: "4-Way Role Separation (RBAC)",
-    description:
-      "Tailored portals and server-enforced permissions for Admins (user governance), Schedulers (data & generation), Teachers, and Student Representatives.",
-    accent: "text-violet-400 bg-violet-500/10 border-violet-500/20",
+    title: "Drag-and-Drop Requests",
+    desc: "Teachers pick their initial and drag any class period to propose a clash-checked move.",
   },
   {
-    icon: Radio,
-    title: "Tentative Timetable Publishing",
-    description:
-      "Schedulers review all generated timetable runs and assign one active Tentative Timetable so faculty and class representatives can inspect it immediately.",
-    accent: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+    title: "4-Role Separation",
+    desc: "Dedicated permissions for Admin overseers, Schedulers, Teachers, and Class Representatives.",
   },
   {
-    icon: GitPullRequestArrow,
-    title: "Drag-and-Drop Change Requests",
-    description:
-      "Teachers select their initial and Students select their section, drag any class period to another slot to request a move or swap, and Schedulers approve or deny with 1 click.",
-    accent: "text-sky-400 bg-sky-500/10 border-sky-500/20",
-  },
-  {
-    icon: FileDown,
-    title: "Multi-Mode Vector PDF Export",
-    description:
-      "Download publication-ready landscape A4 PDFs for the Whole Institution Timetable, a Single Class/Section, or an Individual Teacher.",
-    accent: "text-rose-400 bg-rose-500/10 border-rose-500/20",
-  },
-  {
-    icon: Upload,
-    title: "Lossless .fet Import, Export & Locks",
-    description:
-      "Import existing university .fet files in seconds, lock settled class slots, regenerate around pinned classes, and export back to .fet or CSV.",
-    accent: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
+    title: "Vector PDF Booklets",
+    desc: "Download the whole timetable, a single section, or a teacher schedule in landscape A4.",
   },
 ];
 
-const ROLES = [
+const MODULE_TILES = [
+  { name: "FET CLI Solver", sub: "Native C++ Engine", tint: "bg-[#F6F6F4]" },
+  { name: "Admin Role", sub: "User Governance", tint: "bg-[#F6F6F4]" },
+  { name: "Scheduler Role", sub: "Wizard & Tentative", tint: "bg-[#E6F4FE]" },
+  { name: "Teacher Portal", sub: "Filter by Initial", tint: "bg-[#E6F4FE]" },
+  { name: "Student Portal", sub: "Class / Section View", tint: "bg-[#F6F6F4]" },
+  { name: "Drag Requests", sub: "Approve or Deny", tint: "bg-[#DCFCE7]" },
+  { name: "Whole PDF", sub: "Master Booklet", tint: "bg-[#F6F6F4]" },
+  { name: "Section PDF", sub: "Group & Subgroup", tint: "bg-[#F6F6F4]" },
+  { name: "Teacher PDF", sub: "Individual Grid", tint: "bg-[#DCFCE7]" },
+  { name: ".fet Interop", sub: "XML Import / Export", tint: "bg-[#F6F6F4]" },
+  { name: "Slot Locking", sub: "Pin & Regenerate", tint: "bg-[#F6F6F4]" },
+  { name: "35+ Rules", sub: "Time & Space Caps", tint: "bg-[#E6F4FE]" },
+];
+
+const FEATURE_TABS = [
   {
-    role: "Admin",
-    tag: "Platform Overseer",
-    icon: ShieldCheck,
-    color: "border-violet-500/30 bg-violet-500/10 text-violet-300",
-    points: [
-      "View & filter complete directory of all user types",
-      "Create new Admin, Scheduler, Teacher, and Student users",
-      "Update roles, reset credentials, and delete accounts",
-    ],
+    id: "rbac",
+    label: "Role separation",
+    heading: "Clean separation of duties from setup to approval.",
+    lead: "Every account signs into a purpose-built workspace—preventing accidental edits to master constraints while keeping schedule review collaborative.",
+    leftLabel: "ROLE ARCHITECTURE",
+    leftTitle: "Admin · Scheduler · Teacher · Student",
+    leftBody:
+      "Admins maintain the user directory and provision roles. Schedulers own projects, .fet files, generation runs, and request approvals. Teachers and Student Representatives inspect the tentative schedule and submit period change proposals.",
+    greenHeader: "Collaborative Tentative Workflow",
+    greenQuote:
+      "“Teachers select their schedule by initial—like AHM or PK—and drag a lecture to an open period. Schedulers immediately see a live 0-clash verification badge and approve in one click.”",
+    metricA: "4 Roles",
+    metricALabel: "Server-enforced RBAC",
+    metricB: "Live Sync",
+    metricBLabel: "Instant portal updates",
   },
   {
-    role: "Scheduler",
-    tag: "Timetable Architect",
-    icon: Settings,
-    color: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-    points: [
-      "Input academic data via 9-step wizard & import/export .fet files",
-      "Generate timetables, view all runs & assign Tentative Timetable",
-      "Approve or deny Teacher & Student change requests with live clash checks",
-    ],
+    id: "engine",
+    label: "FET solver & locks",
+    heading: "Constraint-driven scheduling that respects every limit.",
+    lead: "Emit lossless .fet XML to run the native FET CLI engine or ScheduleX's deterministic fallback solver with live elapsed timers.",
+    leftLabel: "SOLVER PIPELINE",
+    leftTitle: "35+ Time & Space Constraints",
+    leftBody:
+      "Enforce teacher unavailable slots, max daily hours, max weekly gaps, room capacities, building rules, and hierarchical Year › Group › Subgroup student sets without manual spreadsheet checking.",
+    greenHeader: "Incremental Slot Locking",
+    greenQuote:
+      "“Pin settled lectures or lab sessions directly on the timetable matrix. When you regenerate, locked periods hold their exact day, hour, and room while everything else reschedules around them.”",
+    metricA: "35+",
+    metricALabel: "Supported constraint types",
+    metricB: "0 Clashes",
+    metricBLabel: "Automatic room & faculty checks",
   },
   {
-    role: "Teacher",
-    tag: "Faculty Portal",
-    icon: GraduationCap,
-    color: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-    points: [
-      "View active Tentative Timetable filtered by Teacher Initial",
-      "Drag any class period to another period to request a move or swap",
-      "Download personal Teacher Timetable or full schedule as PDF",
-    ],
+    id: "requests",
+    label: "Change requests",
+    heading: "Turn schedule adjustment emails into structured approvals.",
+    lead: "Faculty and class representatives test moves directly on the tentative grid before sending a request to the Scheduler.",
+    leftLabel: "DRAG & DROP PROPOSALS",
+    leftTitle: "Real-Time Slot Clash Preview",
+    leftBody:
+      "While dragging a class card, conflict-free periods illuminate in green while occupied or clashing slots highlight in amber. Requesters can attach a note explaining room or timing preferences.",
+    greenHeader: "One-Click Scheduler Resolution",
+    greenQuote:
+      "“Every incoming request is evaluated against the live tentative timetable. Approving a move or swap mutates the published schedule atomically so teachers and students see the update right away.”",
+    metricA: "Move / Swap",
+    metricALabel: "Empty slot or class exchange",
+    metricB: "1 Click",
+    metricBLabel: "Approve or deny with notes",
   },
   {
-    role: "Student",
-    tag: "Class Representative",
-    icon: BookOpen,
-    color: "border-sky-500/30 bg-sky-500/10 text-sky-300",
-    points: [
-      "Select Class / Section (Year, Group, or Subgroup) schedule",
-      "Drag any class period to propose conflict-checked slot changes",
-      "See Scheduler-approved changes live & download section PDFs",
-    ],
+    id: "exports",
+    label: "PDF & .fet exports",
+    heading: "Publication-ready timetables in PDF, .fet XML, and CSV.",
+    lead: "Generate clean landscape A4 documents tailored for department noticeboards, faculty binders, or individual class sections.",
+    leftLabel: "DOCUMENT ENGINE",
+    leftTitle: "Three Vector PDF Modes",
+    leftBody:
+      "Export the Whole Timetable (master overview plus dedicated pages for every section and teacher), a Single Class / Section PDF, or a Single Teacher PDF—complete with subject color tinting and room labels.",
+    greenHeader: "Lossless Academic Portability",
+    greenQuote:
+      "“Round-trip existing desktop FET files into the web wizard, publish tentative drafts online for faculty review, and export back to .fet XML, CSV, or printable A4 PDFs anytime.”",
+    metricA: "3 Modes",
+    metricALabel: "Whole · Section · Teacher PDF",
+    metricB: "A4 Vector",
+    metricBLabel: "Crisp selectable typography",
   },
 ];
 
 export function LandingPage() {
   const { data: session } = useSession();
-  const [activeShotIdx, setActiveShotIdx] = useState(0);
-  const [lightboxShot, setLightboxShot] = useState<ScreenshotItem | null>(null);
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [heroSlide, setHeroSlide] = useState(0);
+  const [tourIdx, setTourIdx] = useState(0);
+  const [featureIdx, setFeatureIdx] = useState(0);
+  const [lightbox, setLightbox] = useState<TourItem | null>(null);
 
-  const activeShot = SCREENSHOTS[activeShotIdx];
+  const activeTour = PLATFORM_TOUR[tourIdx];
+  const activeFeature = FEATURE_TABS[featureIdx];
   const signedInRole = session?.user
     ? ROLE_LABELS[normalizeRole(session.user.role)]
     : null;
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 selection:bg-emerald-500/30 selection:text-emerald-200 font-sans overflow-x-hidden">
-      {/* Ambient background glow meshes matching /login and /register */}
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-[25%] -left-[15%] h-[55%] w-[55%] rounded-full bg-emerald-500/10 blur-[140px]" />
-        <div className="absolute top-[20%] -right-[15%] h-[50%] w-[50%] rounded-full bg-sky-600/12 blur-[140px]" />
-        <div className="absolute -bottom-[25%] left-[20%] h-[50%] w-[50%] rounded-full bg-violet-600/10 blur-[150px]" />
-      </div>
-
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-40 border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-          <Link
-            href="/"
-            className="flex items-center gap-2.5 text-lg font-bold tracking-tight"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-zinc-950 shadow-lg shadow-white/10">
-              <CalendarClock className="h-5 w-5" />
-            </span>
-            <span>ScheduleX</span>
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-400">
-            <a
-              href="#screenshots"
-              className="hover:text-white transition-colors"
+    <div className="min-h-screen bg-white text-[#0A0A0A] font-sans antialiased selection:bg-[#00E560]/30 selection:text-[#0A0A0A]">
+      {/* Top Navigation Bar — Clean White Editorial Header */}
+      <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-[1240px] items-center justify-between px-5 sm:px-8">
+          <div className="flex items-center gap-10">
+            <Link
+              href="/"
+              className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[#0A0A0A]"
             >
-              Screenshots
-            </a>
-            <a href="#features" className="hover:text-white transition-colors">
-              Features
-            </a>
-            <a href="#roles" className="hover:text-white transition-colors">
-              Roles & Workflow
-            </a>
-          </nav>
+              <span className="flex h-6 w-6 items-center justify-center bg-[#0A0A0A] text-white">
+                <CalendarClock className="h-3.5 w-3.5" />
+              </span>
+              <span>ScheduleX</span>
+            </Link>
 
-          <div className="flex items-center gap-2.5">
+            <nav className="hidden md:flex items-center gap-6 text-[13px] text-neutral-600">
+              <a
+                href="#platform"
+                className="hover:text-[#0A0A0A] transition-colors"
+              >
+                Platform
+              </a>
+              <a
+                href="#screenshots"
+                className="hover:text-[#0A0A0A] transition-colors"
+              >
+                Screenshots
+              </a>
+              <a
+                href="#features"
+                className="hover:text-[#0A0A0A] transition-colors"
+              >
+                Features
+              </a>
+              <a
+                href="#roles"
+                className="hover:text-[#0A0A0A] transition-colors"
+              >
+                Roles
+              </a>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <a
+              href="https://lalescu.ro/liviu/fet/doc/en/instructions.html"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden sm:inline-flex items-center px-3 py-1.5 text-[13px] text-neutral-600 hover:text-[#0A0A0A]"
+            >
+              FET Docs
+            </a>
             {session?.user ? (
               <Link
                 href="/"
-                className="inline-flex h-9 items-center gap-2 rounded-xl bg-white px-4 text-xs font-semibold text-zinc-950 shadow hover:bg-zinc-200 transition-colors"
+                className="inline-flex h-8 items-center gap-2 bg-[#0A0A0A] px-4 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
               >
                 <span>Open {signedInRole} Portal</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="inline-flex h-9 items-center rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 transition-colors"
+                  className="inline-flex h-8 items-center border border-neutral-200 bg-[#F7F7F5] px-3.5 text-xs font-medium text-[#0A0A0A] hover:bg-neutral-200/70 transition-colors"
                 >
-                  Sign In
+                  Log in
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-semibold text-zinc-950 shadow-lg shadow-white/10 hover:bg-zinc-200 transition-colors"
+                  className="inline-flex h-8 items-center bg-[#0A0A0A] px-4 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
                 >
-                  <span>Get Started</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  Get started
                 </Link>
               </>
             )}
@@ -280,539 +299,852 @@ export function LandingPage() {
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="relative mx-auto max-w-7xl px-4 pt-16 pb-20 sm:px-6 lg:pt-24">
-        <div className="grid items-center gap-12 lg:grid-cols-12">
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-7 space-y-6"
-          >
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>FET-Powered University Timetable & Role Collaboration Suite</span>
-            </div>
-
-            <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl xl:text-6xl leading-[1.08]">
-              Automate University Timetables.{" "}
-              <span className="bg-gradient-to-r from-emerald-400 via-sky-400 to-violet-400 bg-clip-text text-transparent">
-                Collaborate Across Every Role.
-              </span>
+      {/* Main Architectural Rail Container */}
+      <div className="mx-auto max-w-[1240px] border-x border-neutral-200">
+        {/* SECTION 1: HERO + ISOMETRIC ARCHITECTURAL GRAPHIC + MODULE BENTO TILES */}
+        <section id="platform" className="relative bg-white pt-12 sm:pt-16">
+          <div className="px-5 sm:px-10">
+            <h1 className="max-w-3xl text-[42px] sm:text-[58px] lg:text-[66px] font-normal tracking-[-0.04em] leading-[1.02] text-[#0A0A0A]">
+              Conflict-free scheduling
+              <br />
+              is built on ScheduleX
             </h1>
 
-            <p className="max-w-2xl text-base sm:text-lg text-zinc-400 leading-relaxed">
-              Build clash-free schedules with the{" "}
-              <strong className="text-zinc-200">FET constraint engine</strong>,
-              publish a{" "}
-              <strong className="text-zinc-200">Tentative Timetable</strong>,
-              let Teachers and Student Representatives propose period moves via
-              drag-and-drop, and export publication-grade{" "}
-              <strong className="text-zinc-200">PDF timetables</strong> in one
-              click.
+            <p className="mt-5 max-w-md text-[15px] leading-[1.55] text-neutral-600">
+              ScheduleX brings the FET solver, role-separated portals, and
+              one-click PDF publishing together to power modern university
+              departments.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              {session?.user ? (
-                <Link
-                  href="/"
-                  className="inline-flex h-12 items-center gap-2 rounded-xl bg-white px-6 text-sm font-bold text-zinc-950 shadow-xl shadow-white/10 hover:bg-zinc-200 transition-all"
-                >
-                  <span>Go to {signedInRole} Portal</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              ) : (
-                <>
-                  <Link
-                    href="/register"
-                    className="inline-flex h-12 items-center gap-2 rounded-xl bg-white px-6 text-sm font-bold text-zinc-950 shadow-xl shadow-white/10 hover:bg-zinc-200 transition-all"
-                  >
-                    <span>Start Scheduling Free</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                  <Link
-                    href="/login"
-                    className="inline-flex h-12 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 px-6 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 transition-all"
-                  >
-                    <span>Sign In to Portal</span>
-                  </Link>
-                </>
-              )}
+            <div className="mt-7 flex flex-wrap items-center gap-2.5">
+              <Link
+                href={session?.user ? "/" : "/register"}
+                className="inline-flex h-10 items-center justify-between gap-6 bg-[#0A0A0A] px-4 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
+              >
+                <span>
+                  {session?.user
+                    ? `Open ${signedInRole} Portal`
+                    : "Start scheduling"}
+                </span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
               <a
                 href="#screenshots"
-                className="inline-flex h-12 items-center gap-2 rounded-xl px-4 text-sm font-medium text-zinc-400 hover:text-white transition-colors"
+                className="inline-flex h-10 items-center justify-between gap-6 border border-neutral-300 bg-white px-4 text-xs font-medium text-[#0A0A0A] hover:bg-neutral-50 transition-colors"
               >
-                Explore Screenshots ↓
+                <span>Tour live screenshots</span>
+                <ChevronRight className="h-3.5 w-3.5 text-neutral-500" />
               </a>
             </div>
-
-            {/* Quick metrics bar */}
-            <div className="grid grid-cols-3 gap-4 border-t border-zinc-800/80 pt-6 max-w-lg">
-              <div>
-                <div className="text-2xl font-extrabold text-white">4 Roles</div>
-                <div className="text-xs text-zinc-500">
-                  Admin · Scheduler · Teacher · Student
-                </div>
-              </div>
-              <div>
-                <div className="text-2xl font-extrabold text-emerald-400">
-                  35+ Rules
-                </div>
-                <div className="text-xs text-zinc-500">
-                  Time & Space FET Constraints
-                </div>
-              </div>
-              <div>
-                <div className="text-2xl font-extrabold text-sky-400">
-                  PDF & .fet
-                </div>
-                <div className="text-xs text-zinc-500">
-                  Whole, Section & Teacher Exports
-                </div>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Animated Conflict-Free Interactive Simulator Card */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.8, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-5"
-          >
-            <div className="relative rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 backdrop-blur-xl shadow-2xl">
-              <div className="flex items-center justify-between border-b border-zinc-800 pb-4 mb-4">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500/80" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
-                  <span className="ml-2 text-xs font-semibold tracking-wide text-zinc-400">
-                    Tentative Live Matrix · AHM
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Tentative Published
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5 text-xs">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 text-center pb-1">
-                  Monday
-                </div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 text-center pb-1">
-                  Tuesday
-                </div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 text-center pb-1">
-                  Wednesday
-                </div>
-
-                <motion.div
-                  animate={{ y: [0, -3, 0] }}
-                  transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }}
-                  className="rounded-xl border-l-4 border-l-sky-400 border border-zinc-800 bg-sky-500/10 p-3"
-                >
-                  <div className="font-bold text-sky-300">Algorithms</div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">
-                    AHM · Group 1A
-                  </div>
-                  <div className="text-[10px] text-zinc-500">Room 101 · 2h</div>
-                </motion.div>
-
-                <div className="rounded-xl border border-dashed border-emerald-500/50 bg-emerald-500/10 p-3 flex flex-col items-center justify-center text-center">
-                  <Move className="h-3.5 w-3.5 text-emerald-400 mb-1" />
-                  <span className="text-[10px] font-semibold text-emerald-300">
-                    Conflict-Free Drop
-                  </span>
-                </div>
-
-                <div className="rounded-xl border-l-4 border-l-violet-400 border border-zinc-800 bg-violet-500/10 p-3">
-                  <div className="font-bold text-violet-300">Prog. Lab</div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">
-                    AHM · 1A.1
-                  </div>
-                  <div className="text-[10px] text-zinc-500">Lab A · 2h</div>
-                </div>
-
-                <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-3 text-center text-[10px] text-zinc-600 flex items-center justify-center">
-                  10:00 Free
-                </div>
-
-                <motion.div
-                  animate={{ y: [0, 3, 0] }}
-                  transition={{
-                    repeat: Infinity,
-                    duration: 4.5,
-                    ease: "easeInOut",
-                  }}
-                  className="rounded-xl border-l-4 border-l-emerald-400 border border-zinc-800 bg-emerald-500/10 p-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-emerald-300">
-                      Data Struct.
-                    </span>
-                    <Lock className="h-3 w-3 text-emerald-400" />
-                  </div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">
-                    PK · Group 1B
-                  </div>
-                  <div className="text-[10px] text-zinc-500">Room 102 · 1h</div>
-                </motion.div>
-
-                <div className="rounded-xl border-l-4 border-l-amber-400 border border-zinc-800 bg-amber-500/10 p-3">
-                  <div className="font-bold text-amber-300">Physics</div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">
-                    MS · Group 1B
-                  </div>
-                  <div className="text-[10px] text-zinc-500">Room 101 · 2h</div>
-                </div>
-              </div>
-
-              {/* Request approval toast preview */}
-              <div className="mt-4 flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5 text-xs">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span>
-                    <strong>AHM</strong> requested{" "}
-                    <span className="text-zinc-400">Mon 08:00 → Tue 08:00</span>
-                  </span>
-                </div>
-                <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                  0 Clashes
-                </span>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Software Screenshots Showcase */}
-      <section
-        id="screenshots"
-        className="border-t border-zinc-800/80 bg-zinc-900/30 py-20"
-      >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-300">
-              <Layers className="h-3.5 w-3.5" />
-              Inside ScheduleX
-            </span>
-            <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-              Tour the Complete Timetabling Platform
-            </h2>
-            <p className="text-sm sm:text-base text-zinc-400">
-              Switch between live software views below—from the Scheduler Studio
-              and 9-step FET wizard to Teacher/Student drag-request portals and
-              Admin user governance.
-            </p>
           </div>
 
-          {/* Screenshot Selector Tabs */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
-            {SCREENSHOTS.map((shot, idx) => (
-              <button
-                key={shot.id}
-                onClick={() => setActiveShotIdx(idx)}
-                className={cn(
-                  "rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer",
-                  idx === activeShotIdx
-                    ? "bg-white text-zinc-950 shadow-lg shadow-white/10"
-                    : "border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                )}
+          {/* Isometric Solver Visual + Interactive Switcher Card */}
+          <div className="relative mt-8 border-t border-neutral-200 bg-[#FAFAFA] overflow-hidden">
+            <div className="relative h-[300px] sm:h-[360px] w-full">
+              {/* Architectural Isometric SVG Canvas inspired by Baseten */}
+              <svg
+                viewBox="0 0 1200 380"
+                className="h-full w-full object-cover"
+                preserveAspectRatio="xMidYMid slice"
+                aria-hidden="true"
               >
-                {shot.tabLabel}
-              </button>
-            ))}
+                <defs>
+                  <linearGradient id="isoGreenTop" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#34D399" />
+                    <stop offset="100%" stopColor="#10B981" />
+                  </linearGradient>
+                  <linearGradient id="isoGreenLeft" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#059669" />
+                    <stop offset="100%" stopColor="#047857" />
+                  </linearGradient>
+                  <linearGradient id="isoGreenRight" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10B981" />
+                    <stop offset="100%" stopColor="#059669" />
+                  </linearGradient>
+                </defs>
+
+                {/* Pastel isometric floor tiles */}
+                <polygon
+                  points="80,260 320,140 540,250 300,370"
+                  fill="#E0F2FE"
+                  opacity="0.75"
+                />
+                <polygon
+                  points="320,140 560,20 780,130 540,250"
+                  fill="#F3E8FF"
+                  opacity="0.75"
+                />
+                <polygon
+                  points="540,250 780,130 1020,250 780,370"
+                  fill="#DCFCE7"
+                  opacity="0.8"
+                />
+                <polygon
+                  points="780,130 1000,20 1200,120 980,230"
+                  fill="#FCE7F3"
+                  opacity="0.7"
+                />
+                <polygon
+                  points="920,210 1120,110 1240,170 1040,270"
+                  fill="#FEF3C7"
+                  opacity="0.75"
+                />
+
+                {/* Crisp isometric grid lines */}
+                <g stroke="#D4D4D8" strokeWidth="1">
+                  <line x1="0" y1="300" x2="600" y2="0" />
+                  <line x1="160" y1="380" x2="920" y2="0" />
+                  <line x1="440" y1="380" x2="1200" y2="0" />
+                  <line x1="720" y1="380" x2="1200" y2="140" />
+                  <line x1="180" y1="0" x2="940" y2="380" />
+                  <line x1="460" y1="0" x2="1200" y2="370" />
+                  <line x1="740" y1="0" x2="1200" y2="230" />
+                  <line x1="0" y1="50" x2="660" y2="380" />
+                </g>
+
+                {/* Block 1: Left Isometric Block (Wizard & Constraints) */}
+                <g transform="translate(270, 95)">
+                  <polygon
+                    points="0,45 90,0 165,38 75,83"
+                    fill="url(#isoGreenTop)"
+                  />
+                  <polygon
+                    points="0,45 75,83 75,148 0,110"
+                    fill="url(#isoGreenLeft)"
+                  />
+                  <polygon
+                    points="75,83 165,38 165,103 75,148"
+                    fill="url(#isoGreenRight)"
+                  />
+                  <text
+                    x="86"
+                    y="104"
+                    fill="#FFFFFF"
+                    fontSize="11"
+                    fontFamily="monospace"
+                    fontWeight="bold"
+                    transform="skewY(-26)"
+                  >
+                    35+ RULES
+                  </text>
+                  <text
+                    x="86"
+                    y="120"
+                    fill="#D1FAE5"
+                    fontSize="9"
+                    fontFamily="monospace"
+                    transform="skewY(-26)"
+                  >
+                    FET XML
+                  </text>
+                </g>
+
+                {/* Block 2: Center Tall Tower (Tentative Timetable Core) */}
+                <g transform="translate(475, 58)">
+                  <polygon
+                    points="0,52 115,0 205,45 90,97"
+                    fill="url(#isoGreenTop)"
+                  />
+                  <polygon
+                    points="0,52 90,97 90,235 0,190"
+                    fill="url(#isoGreenLeft)"
+                  />
+                  <polygon
+                    points="90,97 205,45 205,183 90,235"
+                    fill="url(#isoGreenRight)"
+                  />
+                  <text
+                    x="104"
+                    y="148"
+                    fill="#FFFFFF"
+                    fontSize="13"
+                    fontFamily="monospace"
+                    fontWeight="bold"
+                    transform="skewY(-24)"
+                  >
+                    0 CLASHES
+                  </text>
+                  <text
+                    x="104"
+                    y="167"
+                    fill="#ECFDF5"
+                    fontSize="10"
+                    fontFamily="monospace"
+                    transform="skewY(-24)"
+                  >
+                    TENTATIVE LIVE
+                  </text>
+                  <text
+                    x="104"
+                    y="185"
+                    fill="#A7F3D0"
+                    fontSize="9"
+                    fontFamily="monospace"
+                    transform="skewY(-24)"
+                  >
+                    100% SCHEDULED
+                  </text>
+                </g>
+
+                {/* Block 3: Upper Right Block (Role Portals) */}
+                <g transform="translate(690, 28)">
+                  <polygon
+                    points="0,42 105,0 175,35 70,77"
+                    fill="url(#isoGreenTop)"
+                  />
+                  <polygon
+                    points="0,42 70,77 70,132 0,97"
+                    fill="url(#isoGreenLeft)"
+                  />
+                  <polygon
+                    points="70,77 175,35 175,90 70,132"
+                    fill="url(#isoGreenRight)"
+                  />
+                  <text
+                    x="82"
+                    y="98"
+                    fill="#FFFFFF"
+                    fontSize="11"
+                    fontFamily="monospace"
+                    fontWeight="bold"
+                    transform="skewY(-22)"
+                  >
+                    4 PORTALS
+                  </text>
+                </g>
+
+                {/* Block 4: Lower Right Block (Vector PDF Export) */}
+                <g transform="translate(715, 165)">
+                  <polygon
+                    points="0,42 115,0 180,32 65,74"
+                    fill="url(#isoGreenTop)"
+                  />
+                  <polygon
+                    points="0,42 65,74 65,124 0,92"
+                    fill="url(#isoGreenLeft)"
+                  />
+                  <polygon
+                    points="65,74 180,32 180,82 65,124"
+                    fill="url(#isoGreenRight)"
+                  />
+                  <text
+                    x="76"
+                    y="94"
+                    fill="#FFFFFF"
+                    fontSize="11"
+                    fontFamily="monospace"
+                    fontWeight="bold"
+                    transform="skewY(-20)"
+                  >
+                    A4 PDF
+                  </text>
+                </g>
+              </svg>
+
+              {/* Floating Bottom-Left Numbered Spec Card (just like Baseten's 1-2-3-4 card) */}
+              <div className="absolute bottom-4 left-4 sm:bottom-6 sm:left-8 max-w-[290px] border border-neutral-200 bg-white p-4 shadow-sm">
+                <div className="flex items-center gap-1.5 mb-2.5">
+                  {HERO_SLIDES.map((_, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => setHeroSlide(idx)}
+                      className={cn(
+                        "flex h-5 w-5 items-center justify-center text-[10px] font-mono transition-colors cursor-pointer",
+                        heroSlide === idx
+                          ? "bg-[#0A0A0A] text-white font-bold"
+                          : "bg-neutral-100 text-neutral-500 hover:bg-neutral-200"
+                      )}
+                    >
+                      {idx + 1}
+                    </button>
+                  ))}
+                </div>
+                <div className="text-xs font-semibold text-[#0A0A0A]">
+                  {HERO_SLIDES[heroSlide].title}
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-neutral-600">
+                  {HERO_SLIDES[heroSlide].desc}
+                </p>
+              </div>
+            </div>
+
+            {/* 6-Column Sharp Architectural Capability Grid (matching Baseten's pastel/neutral logo bento grid) */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px border-t border-neutral-200 bg-neutral-200">
+              {MODULE_TILES.map((tile) => (
+                <div
+                  key={tile.name}
+                  className={cn(
+                    "flex flex-col justify-center px-4 py-5 transition-colors hover:bg-white",
+                    tile.tint
+                  )}
+                >
+                  <div className="text-[13px] font-semibold tracking-[-0.01em] text-[#0A0A0A]">
+                    {tile.name}
+                  </div>
+                  <div className="mt-0.5 text-[11px] font-mono text-neutral-500">
+                    {tile.sub}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* SECTION 2: EDITORIAL MANIFESTO STATEMENT */}
+        <section className="border-t border-neutral-200 bg-white px-5 py-20 sm:px-10 sm:py-28">
+          <p className="max-w-5xl text-[24px] sm:text-[32px] lg:text-[36px] font-normal tracking-[-0.028em] leading-[1.26] text-[#0A0A0A] indent-12 sm:indent-28">
+            Scale beyond manual spreadsheets with scheduling that is durable:
+            constraints you control, tentative drafts faculty can inspect, and
+            drag-and-drop period adjustments approved in one click. Engineered
+            on the open FET solver for real university structures.
+          </p>
+        </section>
+
+        {/* SECTION 3: OUR PLATFORM / LIVE SOFTWARE SCREENSHOTS SHOWCASE */}
+        <section
+          id="screenshots"
+          className="border-t border-neutral-200 bg-[#F7F7F5] px-5 py-16 sm:px-10 sm:py-20"
+        >
+          <div className="mb-8">
+            <span className="inline-block bg-[#0A0A0A] px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
+              PLATFORM VIEWS
+            </span>
+            <h2 className="mt-3 text-3xl sm:text-[40px] font-normal tracking-[-0.03em] text-[#0A0A0A]">
+              Built for every academic workflow
+            </h2>
           </div>
 
-          {/* Active Screenshot Frame + Details */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeShot.id}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.35 }}
-              className="mt-8 grid items-center gap-8 lg:grid-cols-12"
-            >
-              {/* Browser Window Mockup with Real Software Screenshot */}
-              <div className="lg:col-span-8">
-                <div className="group relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-                  {/* Browser Top Bar */}
-                  <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/90 px-4 py-2.5">
+          {/* Architectural Showcase Canvas */}
+          <div className="relative border border-neutral-200 bg-gradient-to-br from-[#DCFCE7]/60 via-[#F0FDF4]/40 to-[#F5F3FF]/60 p-4 sm:p-6">
+            <div className="grid gap-5 md:grid-cols-12 items-start">
+              {/* Top-Left / Left Index Selector Card (Baseten style) */}
+              <div className="md:col-span-3 border border-neutral-200 bg-white shadow-sm">
+                {PLATFORM_TOUR.map((item, idx) => {
+                  const active = idx === tourIdx;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setTourIdx(idx)}
+                      className={cn(
+                        "flex w-full items-center justify-between border-b border-neutral-200 px-3.5 py-3 text-left text-xs transition-colors last:border-b-0 cursor-pointer",
+                        active
+                          ? "bg-white font-semibold text-[#0A0A0A]"
+                          : "bg-neutral-50/60 text-neutral-500 hover:bg-white hover:text-[#0A0A0A]"
+                      )}
+                    >
+                      <span className="truncate pr-2">{item.label}</span>
+                      {active ? (
+                        <span className="h-2.5 w-2.5 shrink-0 bg-[#00C853]" />
+                      ) : (
+                        <span className="font-mono text-[10px] text-neutral-400">
+                          {item.index}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Center Real White-Mode Software Screenshot */}
+              <div className="md:col-span-6">
+                <div className="group border border-neutral-300 bg-white shadow-lg overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-neutral-200 bg-[#F7F7F5] px-3 py-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="h-3 w-3 rounded-full bg-zinc-700" />
-                      <span className="h-3 w-3 rounded-full bg-zinc-700" />
-                      <span className="h-3 w-3 rounded-full bg-zinc-700" />
-                    </div>
-                    <div className="rounded-md border border-zinc-800 bg-zinc-950 px-3 py-0.5 text-[11px] font-mono text-zinc-400">
-                      schedulex.university.edu · {activeShot.tabLabel}
+                      <span className="h-2 w-2 rounded-full bg-neutral-300" />
+                      <span className="h-2 w-2 rounded-full bg-neutral-300" />
+                      <span className="h-2 w-2 rounded-full bg-neutral-300" />
+                      <span className="ml-2 font-mono text-[10px] text-neutral-500">
+                        {activeTour.label}
+                      </span>
                     </div>
                     <button
-                      onClick={() => setLightboxShot(activeShot)}
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-white transition-colors"
-                      title="Expand full screenshot"
+                      onClick={() => setLightbox(activeTour)}
+                      className="inline-flex items-center gap-1 font-mono text-[10px] text-neutral-600 hover:text-[#0A0A0A] cursor-pointer"
                     >
-                      <Maximize2 className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Expand</span>
+                      <Maximize2 className="h-3 w-3" />
+                      <span>EXPAND</span>
                     </button>
                   </div>
-
-                  {/* Screenshot Image */}
                   <div
-                    onClick={() => setLightboxShot(activeShot)}
-                    className="relative aspect-[16/10] w-full cursor-zoom-in bg-zinc-900 overflow-hidden"
+                    onClick={() => setLightbox(activeTour)}
+                    className="relative aspect-[16/10] w-full cursor-zoom-in bg-white overflow-hidden"
                   >
-                    {!failedImages[activeShot.id] ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={activeShot.src}
-                        alt={activeShot.title}
-                        onError={() =>
-                          setFailedImages((prev) => ({
-                            ...prev,
-                            [activeShot.id]: true,
-                          }))
-                        }
-                        className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.01]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-8 text-center text-zinc-400">
-                        <CalendarClock className="h-10 w-10 text-emerald-400" />
-                        <div className="text-base font-bold text-zinc-200">
-                          {activeShot.title}
-                        </div>
-                        <p className="max-w-md text-xs text-zinc-500">
-                          {activeShot.description}
-                        </p>
-                      </div>
-                    )}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={activeTour.src}
+                      alt={activeTour.title}
+                      className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.01]"
+                    />
                   </div>
                 </div>
               </div>
 
-              {/* Caption & Bullet Highlights */}
-              <div className="lg:col-span-4 space-y-5">
-                <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-                  {activeShot.badge}
-                </span>
-                <h3 className="text-2xl font-bold leading-snug">
-                  {activeShot.title}
-                </h3>
-                <p className="text-sm text-zinc-400 leading-relaxed">
-                  {activeShot.description}
-                </p>
-                <ul className="space-y-2.5 pt-1">
-                  {activeShot.highlights.map((h, i) => (
-                    <li
-                      key={i}
-                      className="flex items-start gap-2.5 text-sm text-zinc-300"
-                    >
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                      <span>{h}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </section>
+              {/* Right Floating White Spec Card with Black CTA Bar */}
+              <div className="md:col-span-3 flex flex-col justify-between border border-neutral-200 bg-white shadow-sm">
+                <div className="p-5">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 bg-[#00C853]" />
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">
+                      {activeTour.tag}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 text-base font-semibold leading-snug text-[#0A0A0A]">
+                    {activeTour.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-neutral-600">
+                    {activeTour.summary}
+                  </p>
 
-      {/* Feature List Grid */}
-      <section id="features" className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
-        <div className="text-center max-w-3xl mx-auto space-y-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            Core Capabilities
-          </span>
-          <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-            Everything Required for Academic Scheduling
-          </h2>
-          <p className="text-sm sm:text-base text-zinc-400">
-            Designed specifically for university departments with multi-level
-            student groups, shared labs, strict faculty availability, and
-            collaborative review cycles.
-          </p>
-        </div>
-
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((feat) => (
-            <div
-              key={feat.title}
-              className="rounded-2xl border border-zinc-800/90 bg-zinc-900/40 p-6 backdrop-blur-sm transition-colors hover:border-zinc-700"
-            >
-              <div
-                className={cn(
-                  "flex h-11 w-11 items-center justify-center rounded-xl border",
-                  feat.accent
-                )}
-              >
-                <feat.icon className="h-5 w-5" />
-              </div>
-              <h3 className="mt-4 text-lg font-bold text-zinc-100">
-                {feat.title}
-              </h3>
-              <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
-                {feat.description}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Role Separation Section */}
-      <section
-        id="roles"
-        className="border-t border-zinc-800/80 bg-zinc-900/30 py-20"
-      >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Role-Based Portals
-            </span>
-            <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-              Dedicated Experience for Every Stakeholder
-            </h2>
-            <p className="text-sm sm:text-base text-zinc-400">
-              Clean separation of duties ensures only Schedulers modify master
-              constraints while Teachers and Student Representatives propose
-              conflict-checked adjustments seamlessly.
-            </p>
-          </div>
-
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {ROLES.map((item) => (
-              <div
-                key={item.role}
-                className="flex flex-col rounded-2xl border border-zinc-800 bg-zinc-950/80 p-6"
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold",
-                      item.color
-                    )}
-                  >
-                    <item.icon className="h-3.5 w-3.5" />
-                    {item.role}
-                  </span>
-                  <span className="text-[11px] font-medium text-zinc-500">
-                    {item.tag}
-                  </span>
+                  <div className="mt-5 border-t border-neutral-200 pt-4">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">
+                      WORKFLOW HIGHLIGHT
+                    </div>
+                    <div className="mt-1 text-xs font-semibold text-[#0A0A0A]">
+                      {activeTour.roleOwner}
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-neutral-600">
+                      &ldquo;{activeTour.quote}&rdquo;
+                    </p>
+                  </div>
                 </div>
 
-                <ul className="mt-5 space-y-3 text-xs text-zinc-300 leading-relaxed">
-                  {item.points.map((pt, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                      <span>{pt}</span>
-                    </li>
-                  ))}
-                </ul>
+                <Link
+                  href={session?.user ? "/" : "/login"}
+                  className="flex items-center justify-between bg-[#0A0A0A] px-4 py-3 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
+                >
+                  <span>{activeTour.ctaText}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
               </div>
-            ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Bottom CTA */}
-      <section className="mx-auto max-w-5xl px-4 py-20 sm:px-6">
-        <div className="relative overflow-hidden rounded-3xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-950 to-zinc-900 p-8 sm:p-14 text-center">
-          <div className="absolute -top-24 left-1/2 -translate-x-1/2 h-48 w-96 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
-          <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-            Ready to Generate Your Next Semester&apos;s Timetable?
-          </h2>
-          <p className="mt-3 max-w-xl mx-auto text-sm sm:text-base text-zinc-400">
-            Sign in or create an account as an Admin, Scheduler, Teacher, or
-            Student Representative to experience the full workflow.
-          </p>
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              href={session?.user ? "/" : "/register"}
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-6 text-sm font-bold text-zinc-950 shadow-lg hover:bg-zinc-200 transition-colors"
-            >
-              <span>
-                {session?.user ? `Return to ${signedInRole} Portal` : "Create Account"}
+        {/* SECTION 4: ASYMMETRIC FEATURES + GREEN HIGHLIGHT CARD + 3-CARD ROLE GRID */}
+        <section
+          id="features"
+          className="border-t border-neutral-200 bg-white px-5 py-16 sm:px-10 sm:py-24"
+        >
+          <div className="grid gap-10 md:grid-cols-12">
+            {/* Left Sticky Feature Rail */}
+            <div className="md:col-span-3">
+              <span className="inline-block bg-[#0A0A0A] px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
+                FEATURES
               </span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            {!session?.user && (
-              <Link
-                href="/login"
-                className="inline-flex h-11 items-center rounded-xl border border-zinc-700 bg-zinc-900 px-6 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 transition-colors"
-              >
-                Sign In
-              </Link>
-            )}
-          </div>
-        </div>
-      </section>
+              <div className="mt-6 border-t border-neutral-200">
+                {FEATURE_TABS.map((tab, idx) => {
+                  const active = idx === featureIdx;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setFeatureIdx(idx)}
+                      className={cn(
+                        "flex w-full items-center justify-between border-b border-neutral-200 py-3 text-left text-xs transition-colors cursor-pointer",
+                        active
+                          ? "font-semibold text-[#0A0A0A]"
+                          : "text-neutral-500 hover:text-[#0A0A0A]"
+                      )}
+                    >
+                      <span>{tab.label}</span>
+                      {active && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#0A0A0A]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-      {/* Footer */}
-      <footer className="border-t border-zinc-800/80 bg-zinc-950 py-8 text-xs text-zinc-500">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2">
-            <CalendarClock className="h-4 w-4 text-zinc-300" />
-            <span className="font-semibold text-zinc-300">ScheduleX</span>
-            <span>— FET-Powered University Timetable Generator</span>
+            {/* Right Feature Content + 2-Up Contrast Cards + 3-Up Role Cards */}
+            <div className="md:col-span-9">
+              <h2 className="max-w-xl text-3xl sm:text-[40px] font-normal tracking-[-0.03em] leading-[1.1] text-[#0A0A0A]">
+                {activeFeature.heading}
+              </h2>
+              <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-neutral-600">
+                {activeFeature.lead}
+              </p>
+
+              {/* Two Side-by-Side Architectural Cards (Light Stone + Signature Green) */}
+              <div className="mt-8 grid gap-4 md:grid-cols-2">
+                <div className="flex min-h-[270px] flex-col justify-between border border-neutral-200 bg-[#F7F7F5] p-6 sm:p-7">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
+                      {activeFeature.leftLabel}
+                    </span>
+                    <ArrowUpRight className="h-4 w-4 text-neutral-400" />
+                  </div>
+
+                  <div className="my-6 border-l-2 border-[#0A0A0A] pl-4">
+                    <div className="text-lg font-semibold tracking-[-0.02em] text-[#0A0A0A]">
+                      {activeFeature.leftTitle}
+                    </div>
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-neutral-600">
+                    {activeFeature.leftBody}
+                  </p>
+                </div>
+
+                <div className="flex min-h-[270px] flex-col justify-between bg-[#00E560] p-6 sm:p-7 text-[#0A0A0A]">
+                  <div className="flex items-center justify-between border-b border-black/15 pb-3 text-xs font-medium">
+                    <span>{activeFeature.greenHeader}</span>
+                    <span className="font-mono text-[10px] uppercase">
+                      VERIFIED
+                    </span>
+                  </div>
+
+                  <p className="my-5 text-[15px] sm:text-base font-normal leading-snug tracking-[-0.01em]">
+                    {activeFeature.greenQuote}
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-4 border-t border-black/15 pt-3">
+                    <div>
+                      <div className="text-xl font-semibold tracking-tight">
+                        {activeFeature.metricA}
+                      </div>
+                      <div className="text-[11px] text-black/75">
+                        {activeFeature.metricALabel}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xl font-semibold tracking-tight">
+                        {activeFeature.metricB}
+                      </div>
+                      <div className="text-[11px] text-black/75">
+                        {activeFeature.metricBLabel}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Role Separation Cards Row */}
+              <div id="roles" className="mt-10">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-500">
+                  [ ROLE SEPARATION & CAPABILITIES ]
+                </div>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <RoleSpecCard
+                    badge="01 · ADMIN"
+                    accent="bg-violet-100 text-violet-900"
+                    title="Platform Overseer"
+                    desc="Views all user lists across roles, provisions new accounts, updates roles, and deletes inactive users."
+                  />
+                  <RoleSpecCard
+                    badge="02 · SCHEDULER"
+                    accent="bg-amber-100 text-amber-900"
+                    title="Schedule Architect"
+                    desc="Inputs wizard data, imports/exports .fet files, generates runs, sets Tentative Timetable, and approves requests."
+                  />
+                  <RoleSpecCard
+                    badge="03 · TEACHER"
+                    accent="bg-emerald-100 text-emerald-900"
+                    title="Initial-Based Portal"
+                    desc="Selects personal schedule by Teacher Initial, drags any class period to request a change, and downloads PDFs."
+                  />
+                  <RoleSpecCard
+                    badge="04 · STUDENT"
+                    accent="bg-sky-100 text-sky-900"
+                    title="Class Representative"
+                    desc="Selects Class / Section tentative schedule, drags periods to propose moves, and views approved changes live."
+                  />
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="flex items-center gap-5">
-            <a href="#screenshots" className="hover:text-zinc-300">
-              Screenshots
-            </a>
-            <a href="#features" className="hover:text-zinc-300">
-              Features
-            </a>
-            <a href="#roles" className="hover:text-zinc-300">
-              Roles
-            </a>
-            <Link href="/login" className="hover:text-zinc-300">
-              Sign In
-            </Link>
-            <Link href="/register" className="hover:text-zinc-300">
-              Register
-            </Link>
+        </section>
+
+        {/* SECTION 5: CENTERED CTA + ARCHITECTURAL STEP PROGRESSION + 3 BIG METRICS */}
+        <section className="border-t border-neutral-200 bg-[#FAFAFA] pt-16 sm:pt-20">
+          <div className="px-5 text-center">
+            <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-neutral-500">
+              [ GET STARTED ]
+            </div>
+            <h2 className="mt-3 text-3xl sm:text-[42px] font-normal tracking-[-0.035em] leading-[1.08] text-[#0A0A0A]">
+              Built for universities.
+              <br />
+              Ready to schedule.
+            </h2>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              <Link
+                href={session?.user ? "/" : "/register"}
+                className="inline-flex h-10 items-center gap-5 bg-[#0A0A0A] px-4 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
+              >
+                <span>
+                  {session?.user
+                    ? `Open ${signedInRole} Portal`
+                    : "Create account"}
+                </span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+              {!session?.user && (
+                <Link
+                  href="/login"
+                  className="inline-flex h-10 items-center gap-5 border border-neutral-300 bg-white px-4 text-xs font-medium text-[#0A0A0A] hover:bg-neutral-100 transition-colors"
+                >
+                  <span>Sign in to portal</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-neutral-500" />
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {/* Isometric Domino Progression SVG (matching Baseten's pre-footer visual) */}
+          <div className="mx-auto mt-10 max-w-4xl px-6">
+            <svg
+              viewBox="0 0 900 150"
+              className="w-full h-28 sm:h-36"
+              aria-hidden="true"
+            >
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => {
+                const x = 70 + i * 78;
+                const opacity = 0.14 + i * 0.095;
+                const isSolid = i >= 6;
+                return (
+                  <g key={i} transform={`translate(${x}, 24)`}>
+                    <polygon
+                      points="0,12 16,4 62,74 46,82"
+                      fill={isSolid ? "#0A0A0A" : "#10B981"}
+                      fillOpacity={isSolid ? 0.92 : opacity}
+                    />
+                    <polygon
+                      points="46,82 62,74 62,92 46,100"
+                      fill={isSolid ? "#52525B" : "#059669"}
+                      fillOpacity={isSolid ? 0.9 : opacity}
+                    />
+                    <polygon
+                      points="0,12 46,82 46,100 0,30"
+                      fill={isSolid ? "#D4F7E2" : "#DCFCE7"}
+                      stroke={isSolid ? "#0A0A0A" : "#A7F3D0"}
+                      strokeWidth="0.8"
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+
+          {/* 3 Architectural Metric Columns */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-neutral-200 border-t border-neutral-200 bg-white">
+            <div className="px-8 py-8">
+              <div className="font-mono text-[10px] text-neutral-400">01</div>
+              <div className="mt-6 text-3xl sm:text-4xl font-normal tracking-[-0.03em] text-[#0A0A0A]">
+                35+
+              </div>
+              <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-neutral-500">
+                FET TIME & SPACE CONSTRAINTS
+              </div>
+            </div>
+            <div className="px-8 py-8">
+              <div className="font-mono text-[10px] text-neutral-400">02</div>
+              <div className="mt-6 text-3xl sm:text-4xl font-normal tracking-[-0.03em] text-[#0A0A0A]">
+                4 Roles
+              </div>
+              <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-neutral-500">
+                ADMIN · SCHEDULER · TEACHER · STUDENT
+              </div>
+            </div>
+            <div className="px-8 py-8">
+              <div className="font-mono text-[10px] text-neutral-400">03</div>
+              <div className="mt-6 text-3xl sm:text-4xl font-normal tracking-[-0.03em] text-[#0A0A0A]">
+                3 Modes
+              </div>
+              <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-neutral-500">
+                WHOLE · SECTION · TEACHER PDF EXPORT
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* SECTION 6: HIGH-CONTRAST BLACK ARCHITECTURAL FOOTER + GIANT WORDMARK */}
+      <footer className="bg-[#0A0A0A] text-white">
+        <div className="mx-auto max-w-[1240px] px-5 pt-14 pb-8 sm:px-10">
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+            <div className="border-t-2 border-white pt-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-400">
+                PLATFORM
+              </div>
+              <ul className="mt-4 space-y-2.5 text-xs text-neutral-300">
+                <li>
+                  <a href="#platform" className="hover:text-white">
+                    Overview
+                  </a>
+                </li>
+                <li>
+                  <a href="#screenshots" className="hover:text-white">
+                    Software Screenshots
+                  </a>
+                </li>
+                <li>
+                  <a href="#features" className="hover:text-white">
+                    Constraint Solver
+                  </a>
+                </li>
+                <li>
+                  <a href="#roles" className="hover:text-white">
+                    Role Separation
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div className="border-t-2 border-white pt-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-400">
+                ROLE PORTALS
+              </div>
+              <ul className="mt-4 space-y-2.5 text-xs text-neutral-300">
+                <li>Admin User Directory</li>
+                <li>Scheduler Studio</li>
+                <li>Teacher Initial Portal</li>
+                <li>Student Section Portal</li>
+              </ul>
+            </div>
+
+            <div className="border-t-2 border-white pt-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-400">
+                EXPORTS & ENGINE
+              </div>
+              <ul className="mt-4 space-y-2.5 text-xs text-neutral-300">
+                <li>Whole Timetable PDF</li>
+                <li>Section & Teacher PDFs</li>
+                <li>Lossless .fet XML</li>
+                <li>
+                  <a
+                    href="https://lalescu.ro/liviu/fet/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-white"
+                  >
+                    FET Official Engine ↗
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div className="border-t-2 border-white pt-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-400">
+                ACCESS
+              </div>
+              <ul className="mt-4 space-y-2.5 text-xs text-neutral-300">
+                <li>
+                  <Link href="/login" className="hover:text-white">
+                    Sign In
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/register" className="hover:text-white">
+                    Create Account
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-neutral-800 pt-4 font-mono text-[10px] uppercase tracking-wider text-neutral-400">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-[#00E560]" />
+              <span>ALL SCHEDULING ENGINES OPERATIONAL</span>
+            </div>
+            <div>POWERED BY FET · NEXT.JS · PRISMA</div>
+          </div>
+
+          {/* Giant Full-Width Edge-to-Edge Wordmark matching Baseten */}
+          <div className="mt-4 select-none overflow-hidden border-b border-neutral-800 pb-3">
+            <svg
+              viewBox="0 0 1000 175"
+              className="block h-auto w-full"
+              aria-label="ScheduleX"
+            >
+              <text
+                x="0"
+                y="152"
+                textLength="1000"
+                lengthAdjust="spacing"
+                fill="#FFFFFF"
+                fontFamily="var(--font-geist-sans), system-ui, sans-serif"
+                fontSize="188"
+                fontWeight="600"
+                letterSpacing="-6"
+              >
+                schedulex
+              </text>
+            </svg>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500">
+            <span>UNIVERSITY TIMETABLE GENERATOR & COLLABORATION PLATFORM</span>
+            <span>© {new Date().getFullYear()} ScheduleX</span>
           </div>
         </div>
       </footer>
 
-      {/* Lightbox Modal for Screenshot Zoom */}
-      {lightboxShot && (
+      {/* Full Screenshot Lightbox */}
+      {lightbox && (
         <div
-          onClick={() => setLightboxShot(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-6xl w-full overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 shadow-2xl"
+            className="max-w-6xl w-full border border-neutral-300 bg-white shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+            <div className="flex items-center justify-between border-b border-neutral-200 bg-[#F7F7F5] px-4 py-3">
               <div>
-                <div className="text-sm font-bold text-white">
-                  {lightboxShot.title}
+                <div className="text-sm font-semibold text-[#0A0A0A]">
+                  {lightbox.title}
                 </div>
-                <div className="text-xs text-zinc-400">
-                  {lightboxShot.tabLabel}
+                <div className="font-mono text-[11px] text-neutral-500">
+                  {lightbox.label} · {lightbox.roleOwner}
                 </div>
               </div>
               <button
-                onClick={() => setLightboxShot(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                onClick={() => setLightbox(null)}
+                className="flex h-8 w-8 items-center justify-center border border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-100 hover:text-[#0A0A0A] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={lightboxShot.src}
-              alt={lightboxShot.title}
-              className="max-h-[80vh] w-full object-contain bg-zinc-900"
+              src={lightbox.src}
+              alt={lightbox.title}
+              className="max-h-[82vh] w-full object-contain bg-neutral-100"
             />
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function RoleSpecCard({
+  badge,
+  accent,
+  title,
+  desc,
+}: {
+  badge: string;
+  accent: string;
+  title: string;
+  desc: string;
+}) {
+  return (
+    <div className="flex flex-col justify-between border border-neutral-200 bg-[#F7F7F5] p-5">
+      <div>
+        <span
+          className={cn(
+            "inline-block px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+            accent
+          )}
+        >
+          {badge}
+        </span>
+        <h3 className="mt-4 text-sm font-semibold text-[#0A0A0A]">{title}</h3>
+        <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
+          {desc}
+        </p>
+      </div>
     </div>
   );
 }
