@@ -120,10 +120,9 @@ export function TimetablePage() {
   useEffect(() => {
     if (!project?.id) return;
     let mounted = true;
-    fetchGeneratedTimetables()
-      .then((list) => {
+    fetchGeneratedTimetables(project.id)
+      .then((forProject) => {
         if (!mounted) return;
-        const forProject = list.filter((t) => t.projectId === project.id);
         const tent = forProject.find((t) => t.isTentative);
         const target = tent ?? forProject[0] ?? null;
         setLatestRecordId(target?.id ?? null);

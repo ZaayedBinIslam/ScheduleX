@@ -3,8 +3,31 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import {
   finalizeTimetable,
+  getGeneratedTimetableDetail,
   setTentativeTimetable,
 } from "@/lib/fet/timetableService";
+
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireRole(["scheduler"]);
+  if (auth.error) return auth.error;
+
+  const { id } = await params;
+  try {
+    const detail = await getGeneratedTimetableDetail(id, auth.user.id);
+    if (!detail) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    return NextResponse.json({ timetable: detail });
+  } catch (e) {
+    return NextResponse.json(
+      { error: (e as Error).message },
+      { status: 500 }
+    );
+  }
+}
 
 export async function PATCH(
   req: NextRequest,

@@ -9,9 +9,10 @@ import {
   fetchGeneratedTimetables,
   fetchProjects,
   importFetFile,
+  type GeneratedTimetableItem,
+  type ProjectSummary,
 } from "@/lib/api";
 import type { Project } from "@/lib/fet/types";
-import { projectStats } from "@/lib/fet/validate";
 import { SchedulerTimetablesView } from "@/components/scheduler/SchedulerTimetablesView";
 import { SchedulerRequestsView } from "@/components/scheduler/SchedulerRequestsView";
 import {
@@ -51,37 +52,41 @@ export function Dashboard({
 }: {
   activeTab?: "projects" | "timetables" | "requests";
 }) {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [timetables, setTimetables] = useState<GeneratedTimetableItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [timetablesLoading, setTimetablesLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
 
-  const [timetablesCount, setTimetablesCount] = useState(0);
-  const [tentativeName, setTentativeName] = useState<string | null>(null);
-  const [isFinalized, setIsFinalized] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
 
+  const activeTentative = timetables.find((t) => t.isTentative);
+  const tentativeName = activeTentative?.name ?? null;
+  const isFinalized = Boolean(activeTentative?.isFinalized);
+  const timetablesCount = timetables.length;
+
   const refreshCounts = async () => {
+    setTimetablesLoading(true);
     try {
       const [tts, reqs] = await Promise.all([
         fetchGeneratedTimetables(),
         fetchChangeRequests(),
       ]);
-      setTimetablesCount(tts.length);
-      const active = tts.find((t) => t.isTentative);
-      setTentativeName(active?.name ?? null);
-      setIsFinalized(Boolean(active?.isFinalized));
+      setTimetables(tts);
       setPendingRequestsCount(
         reqs.filter((r) => r.status === "pending").length
       );
     } catch {
       /* ignore */
+    } finally {
+      setTimetablesLoading(false);
     }
   };
 
@@ -101,25 +106,23 @@ export function Dashboard({
   useEffect(() => {
     let mounted = true;
     void Promise.all([
-      fetchProjects().catch(() => [] as Project[]),
-      fetchGeneratedTimetables().catch(() => []),
+      fetchProjects().catch(() => [] as ProjectSummary[]),
+      fetchGeneratedTimetables().catch(() => [] as GeneratedTimetableItem[]),
       fetchChangeRequests().catch(() => []),
     ]).then(([projList, tts, reqs]) => {
       if (!mounted) return;
       setProjects(projList);
-      setTimetablesCount(tts.length);
-      const active = tts.find((t) => t.isTentative);
-      setTentativeName(active?.name ?? null);
-      setIsFinalized(Boolean(active?.isFinalized));
+      setTimetables(tts);
       setPendingRequestsCount(
         reqs.filter((r) => r.status === "pending").length
       );
       setLoading(false);
+      setTimetablesLoading(false);
     });
     return () => {
       mounted = false;
     };
-  }, [activeTab]);
+  }, []);
 
   const handleImport = async (file: File) => {
     setImporting(true);
@@ -312,7 +315,11 @@ export function Dashboard({
       {/* Tab Content */}
       {activeTab === "timetables" ? (
         <div className="mt-6">
-          <SchedulerTimetablesView onChanged={refreshCounts} />
+          <SchedulerTimetablesView
+            timetables={timetables}
+            loading={timetablesLoading}
+            onChanged={refreshCounts}
+          />
         </div>
       ) : activeTab === "requests" ? (
         <div className="mt-6">
@@ -473,11 +480,11 @@ function ProjectCard({
   onOpen,
   onDelete,
 }: {
-  project: Project;
+  project: ProjectSummary;
   onOpen: () => void;
   onDelete: () => void;
 }) {
-  const stats = projectStats(project);
+  const stats = project.stats;
   const updated = new Date(project.updatedAt);
   return (
     <div className="group flex flex-col rounded-xl border border-border bg-card p-5 transition-shadow hover:shadow-md">
@@ -486,9 +493,9 @@ function ProjectCard({
           <h3 className="font-semibold leading-tight hover:underline">
             {project.name || "Untitled"}
           </h3>
-          {project.institution.name && (
+          {project.institutionName && (
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {project.institution.name}
+              {project.institutionName}
             </p>
           )}
         </button>

@@ -1,6 +1,16 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { Project, Timetable } from "./types";
+import {
+  computeProjectSummaryMeta,
+  isValidSummaryStats,
+  parseMongoDate,
+  saveProjectSummaryMeta,
+  type ProjectSummary,
+  type ProjectSummaryStats,
+} from "./mongoMeta";
+
+export type { ProjectSummary, ProjectSummaryStats };
 
 // Prisma throws P2025 when an update/delete targets a row that doesn't exist.
 // Anything else — a dropped connection, an unreachable cluster — must not be
@@ -50,12 +60,80 @@ function rowToProject(row: ProjectRow): Project {
 // does not exist, so callers can keep returning a plain 404 without leaking
 // whether the id is real.
 
-export async function listProjects(userId: string): Promise<Project[]> {
-  const rows = await db.project.findMany({
-    where: { userId },
-    orderBy: { updatedAt: "desc" },
+interface RawProjectMetaDoc {
+  _id: string;
+  name?: string;
+  status?: string;
+  institutionName?: string;
+  summaryStats?: unknown;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export async function listProjects(userId: string): Promise<ProjectSummary[]> {
+  const raw = await db.project.aggregateRaw({
+    pipeline: [
+      { $match: { userId } },
+      { $sort: { updatedAt: -1 } },
+      { $project: { data: 0, timetable: 0 } },
+    ],
   });
-  return rows.map(rowToProject);
+
+  const docs = Array.isArray(raw) ? (raw as unknown as RawProjectMetaDoc[]) : [];
+  const missingIds = docs
+    .filter((d) => !isValidSummaryStats(d.summaryStats))
+    .map((d) => String(d._id));
+
+  const backfilled = new Map<
+    string,
+    { institutionName: string; summaryStats: ProjectSummaryStats }
+  >();
+
+  if (missingIds.length > 0) {
+    const fullRows = await db.project.findMany({
+      where: { id: { in: missingIds } },
+      select: { id: true, data: true },
+    });
+    for (const r of fullRows) {
+      let parsed: Partial<Project> = {};
+      try {
+        parsed = JSON.parse(r.data) as Partial<Project>;
+      } catch {
+        parsed = {};
+      }
+      const meta = computeProjectSummaryMeta(parsed);
+      backfilled.set(r.id, meta);
+      await saveProjectSummaryMeta(r.id, meta).catch(() => {});
+    }
+  }
+
+  return docs.map((d) => {
+    const id = String(d._id);
+    const fallback = backfilled.get(id);
+    const stats: ProjectSummaryStats = isValidSummaryStats(d.summaryStats)
+      ? d.summaryStats
+      : fallback?.summaryStats ?? {
+          teachers: 0,
+          subjects: 0,
+          activities: 0,
+          rooms: 0,
+          subgroups: 0,
+          days: 0,
+          hours: 0,
+        };
+    return {
+      id,
+      name: d.name ?? "Untitled",
+      institutionName:
+        typeof d.institutionName === "string"
+          ? d.institutionName
+          : fallback?.institutionName ?? "",
+      status: (d.status as Project["status"]) ?? "draft",
+      stats,
+      createdAt: parseMongoDate(d.createdAt),
+      updatedAt: parseMongoDate(d.updatedAt),
+    };
+  });
 }
 
 export async function getProject(
@@ -88,6 +166,9 @@ export async function createProject(
       userId,
     },
   });
+  await saveProjectSummaryMeta(row.id, computeProjectSummaryMeta(project)).catch(
+    () => {}
+  );
   return rowToProject(row);
 }
 
@@ -115,6 +196,10 @@ export async function updateProject(
         status: project.status,
       },
     });
+    await saveProjectSummaryMeta(
+      row.id,
+      computeProjectSummaryMeta(project)
+    ).catch(() => {});
     return rowToProject(row);
   } catch (e) {
     if (isRecordNotFound(e)) return null;

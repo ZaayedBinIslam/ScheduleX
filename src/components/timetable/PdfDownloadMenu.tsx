@@ -11,6 +11,7 @@ import {
   downloadTeacherTimetablePdf,
   downloadWholeTimetablePdf,
 } from "@/lib/fet/pdf-export";
+import { toast } from "@/hooks/use-toast";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,11 +36,14 @@ import {
   Users,
   ChevronDown,
   CheckCircle2,
+  Loader2,
 } from "lucide-react";
 
 interface PdfDownloadMenuProps {
-  project: Project;
-  timetable: Timetable;
+  project?: Project;
+  timetable?: Timetable;
+  /** Lazy loader used on lightweight list views to fetch full data only on PDF click. */
+  loadBundle?: () => Promise<{ project: Project; timetable: Timetable }>;
   isTentative?: boolean;
   isFinalized?: boolean;
   timetableLabel?: string;
@@ -54,8 +58,9 @@ interface PdfDownloadMenuProps {
 }
 
 export function PdfDownloadMenu({
-  project,
-  timetable,
+  project: directProject,
+  timetable: directTimetable,
+  loadBundle,
   isTentative,
   isFinalized,
   timetableLabel,
@@ -63,41 +68,104 @@ export function PdfDownloadMenu({
   size = "sm",
   variant = "outline",
 }: PdfDownloadMenuProps) {
+  const [cachedBundle, setCachedBundle] = useState<{
+    project: Project;
+    timetable: Timetable;
+  } | null>(null);
+  const [loadingBundle, setLoadingBundle] = useState(false);
   const [pickerKind, setPickerKind] = useState<"teacher" | "student" | null>(
     null
   );
   const [selectedId, setSelectedId] = useState<string>("");
 
-  const teachers = teacherResources(project);
-  const sections = studentResources(project);
+  const activeProject = directProject ?? cachedBundle?.project ?? null;
+  const activeTimetable = directTimetable ?? cachedBundle?.timetable ?? null;
 
-  const openPicker = (kind: "teacher" | "student") => {
-    setPickerKind(kind);
-    if (kind === "teacher") {
-      setSelectedId(
-        currentView?.kind === "teacher" && currentView.id
-          ? currentView.id
-          : teachers[0]?.id ?? ""
-      );
-    } else {
-      setSelectedId(
-        currentView?.kind === "student" && currentView.id
-          ? currentView.id
-          : sections[0]?.id ?? ""
-      );
+  const teachers = activeProject ? teacherResources(activeProject) : [];
+  const sections = activeProject ? studentResources(activeProject) : [];
+
+  const ensureBundle = async (): Promise<{
+    project: Project;
+    timetable: Timetable;
+  } | null> => {
+    if (activeProject && activeTimetable) {
+      return { project: activeProject, timetable: activeTimetable };
+    }
+    if (!loadBundle) return null;
+    setLoadingBundle(true);
+    try {
+      const loaded = await loadBundle();
+      setCachedBundle(loaded);
+      return loaded;
+    } catch (e) {
+      toast({
+        title: "Could not load timetable for PDF",
+        description: (e as Error).message,
+        variant: "destructive",
+      });
+      return null;
+    } finally {
+      setLoadingBundle(false);
     }
   };
 
+  const openPicker = async (kind: "teacher" | "student") => {
+    const data = await ensureBundle();
+    if (!data) return;
+
+    const listTeachers = teacherResources(data.project);
+    const listSections = studentResources(data.project);
+
+    if (kind === "teacher") {
+      if (listTeachers.length === 0) {
+        toast({
+          title: "No teachers found",
+          description: "This project has no teachers to export.",
+        });
+        return;
+      }
+      setSelectedId(
+        currentView?.kind === "teacher" && currentView.id
+          ? currentView.id
+          : listTeachers[0]?.id ?? ""
+      );
+    } else {
+      if (listSections.length === 0) {
+        toast({
+          title: "No student sections found",
+          description: "This project has no classes/sections to export.",
+        });
+        return;
+      }
+      setSelectedId(
+        currentView?.kind === "student" && currentView.id
+          ? currentView.id
+          : listSections[0]?.id ?? ""
+      );
+    }
+    setPickerKind(kind);
+  };
+
+  const handleDownloadWhole = async () => {
+    const data = await ensureBundle();
+    if (!data) return;
+    downloadWholeTimetablePdf(data.project, data.timetable, {
+      isTentative,
+      isFinalized,
+      timetableLabel,
+    });
+  };
+
   const handleConfirmSingle = () => {
-    if (!selectedId || !pickerKind) return;
+    if (!selectedId || !pickerKind || !activeProject || !activeTimetable) return;
     if (pickerKind === "teacher") {
-      downloadTeacherTimetablePdf(project, timetable, selectedId, {
+      downloadTeacherTimetablePdf(activeProject, activeTimetable, selectedId, {
         isTentative,
         isFinalized,
         timetableLabel,
       });
     } else {
-      downloadSectionTimetablePdf(project, timetable, selectedId, {
+      downloadSectionTimetablePdf(activeProject, activeTimetable, selectedId, {
         isTentative,
         isFinalized,
         timetableLabel,
@@ -110,9 +178,18 @@ export function PdfDownloadMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant={variant} size={size} className="gap-1.5">
-            <FileDown className="h-3.5 w-3.5" />
-            <span>Download PDF</span>
+          <Button
+            variant={variant}
+            size={size}
+            disabled={loadingBundle}
+            className="gap-1.5"
+          >
+            {loadingBundle ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileDown className="h-3.5 w-3.5" />
+            )}
+            <span>{loadingBundle ? "Preparing…" : "Download PDF"}</span>
             <ChevronDown className="h-3 w-3 opacity-70" />
           </Button>
         </DropdownMenuTrigger>
@@ -122,7 +199,9 @@ export function PdfDownloadMenu({
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
 
-          {currentView &&
+          {activeProject &&
+            activeTimetable &&
+            currentView &&
             (currentView.kind === "teacher" ||
               currentView.kind === "student") &&
             currentView.id && (
@@ -131,15 +210,15 @@ export function PdfDownloadMenu({
                   onClick={() => {
                     if (currentView.kind === "teacher") {
                       downloadTeacherTimetablePdf(
-                        project,
-                        timetable,
+                        activeProject,
+                        activeTimetable,
                         currentView.id,
                         { isTentative, isFinalized, timetableLabel }
                       );
                     } else {
                       downloadSectionTimetablePdf(
-                        project,
-                        timetable,
+                        activeProject,
+                        activeTimetable,
                         currentView.id,
                         { isTentative, isFinalized, timetableLabel }
                       );
@@ -150,7 +229,9 @@ export function PdfDownloadMenu({
                   <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
                   <div className="flex flex-col min-w-0">
                     <span className="truncate text-xs">
-                      Current {currentView.kind === "teacher" ? "Teacher" : "Section"} PDF
+                      Current{" "}
+                      {currentView.kind === "teacher" ? "Teacher" : "Section"}{" "}
+                      PDF
                     </span>
                     <span className="truncate text-[10px] text-muted-foreground">
                       {currentView.label}
@@ -162,27 +243,21 @@ export function PdfDownloadMenu({
             )}
 
           <DropdownMenuItem
-            onClick={() =>
-              downloadWholeTimetablePdf(project, timetable, {
-                isTentative,
-                isFinalized,
-                timetableLabel,
-              })
-            }
+            onClick={() => void handleDownloadWhole()}
             className="gap-2 cursor-pointer"
           >
             <Layers className="h-4 w-4 text-primary shrink-0" />
             <div className="flex flex-col">
               <span className="text-xs font-medium">Whole Timetable (PDF)</span>
               <span className="text-[10px] text-muted-foreground">
-                Master schedule + all sections & teachers
+                Master schedule + all sections &amp; teachers
               </span>
             </div>
           </DropdownMenuItem>
 
           <DropdownMenuItem
-            disabled={sections.length === 0}
-            onClick={() => openPicker("student")}
+            disabled={activeProject ? sections.length === 0 : false}
+            onClick={() => void openPicker("student")}
             className="gap-2 cursor-pointer"
           >
             <GraduationCap className="h-4 w-4 text-sky-500 shrink-0" />
@@ -197,8 +272,8 @@ export function PdfDownloadMenu({
           </DropdownMenuItem>
 
           <DropdownMenuItem
-            disabled={teachers.length === 0}
-            onClick={() => openPicker("teacher")}
+            disabled={activeProject ? teachers.length === 0 : false}
+            onClick={() => void openPicker("teacher")}
             className="gap-2 cursor-pointer"
           >
             <Users className="h-4 w-4 text-emerald-500 shrink-0" />
@@ -214,7 +289,7 @@ export function PdfDownloadMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {pickerKind && (
+      {pickerKind && activeProject && (
         <Dialog
           open={Boolean(pickerKind)}
           onOpenChange={(open) => !open && setPickerKind(null)}

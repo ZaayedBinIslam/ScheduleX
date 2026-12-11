@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { Project, Timetable, TimetableEntry } from "./types";
 import {
@@ -11,6 +12,11 @@ import {
   teacherResources,
   type Conflict,
 } from "./timetable-utils";
+import {
+  extractTimetableCounts,
+  parseMongoDate,
+  saveTimetableSummaryMeta,
+} from "./mongoMeta";
 
 export interface GeneratedTimetableSummary {
   id: string;
@@ -22,11 +28,21 @@ export interface GeneratedTimetableSummary {
   isTentative: boolean;
   isFinalized: boolean;
   finalizedAt: string | null;
-  timetable: Timetable;
-  project: Project;
+  scheduledCount: number;
+  unassignedCount: number;
   pendingRequestsCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface GeneratedTimetableDetail {
+  id: string;
+  projectId: string;
+  name: string;
+  isTentative: boolean;
+  isFinalized: boolean;
+  project: Project;
+  timetable: Timetable;
 }
 
 export interface PortalResourceBinding {
@@ -118,13 +134,14 @@ export async function recordGeneratedTimetable(params: {
   projectId: string;
   userId: string;
   projectName: string;
+  institutionName?: string;
   timetable: Timetable;
 }) {
   const existingCount = await db.generatedTimetable.count({
     where: { projectId: params.projectId },
   });
   const label = `${params.projectName || "Untitled Project"} — Run #${existingCount + 1}`;
-  return db.generatedTimetable.create({
+  const created = await db.generatedTimetable.create({
     data: {
       projectId: params.projectId,
       userId: params.userId,
@@ -134,6 +151,12 @@ export async function recordGeneratedTimetable(params: {
       isTentative: false,
     },
   });
+  const counts = extractTimetableCounts(params.timetable);
+  await saveTimetableSummaryMeta(created.id, {
+    institutionName: params.institutionName,
+    ...counts,
+  }).catch(() => {});
+  return created;
 }
 
 /**
@@ -147,8 +170,11 @@ export async function syncProjectTimetableEdit(params: {
   timetable: Timetable | null;
 }) {
   if (!params.timetable) return;
+  const counts = extractTimetableCounts(params.timetable);
+
   const tentative = await db.generatedTimetable.findFirst({
     where: { projectId: params.projectId, isTentative: true },
+    select: { id: true },
     orderBy: { updatedAt: "desc" },
   });
   if (tentative) {
@@ -159,11 +185,13 @@ export async function syncProjectTimetableEdit(params: {
         engine: params.timetable.engine,
       },
     });
+    await saveTimetableSummaryMeta(tentative.id, counts).catch(() => {});
     return;
   }
 
   const latest = await db.generatedTimetable.findFirst({
     where: { projectId: params.projectId },
+    select: { id: true },
     orderBy: { createdAt: "desc" },
   });
   if (latest) {
@@ -174,6 +202,7 @@ export async function syncProjectTimetableEdit(params: {
         engine: params.timetable.engine,
       },
     });
+    await saveTimetableSummaryMeta(latest.id, counts).catch(() => {});
   } else {
     await recordGeneratedTimetable({
       projectId: params.projectId,
@@ -187,82 +216,303 @@ export async function syncProjectTimetableEdit(params: {
 /**
  * Ensure any legacy Project that already has a `timetable` JSON gets at least
  * one `GeneratedTimetable` row so it appears in the Scheduler's Timetables list.
+ * Uses a lightweight projection so we never download project/timetable blobs
+ * unless a legacy project actually has zero GeneratedTimetable rows.
  */
 export async function ensureBackfilledTimetables(userId: string) {
-  const projectsWithTt = await db.project.findMany({
+  const candidates = await db.project.findMany({
     where: {
       userId,
       NOT: { timetable: null },
     },
-    include: {
+    select: {
+      id: true,
       _count: { select: { generatedTimetables: true } },
     },
   });
 
-  for (const p of projectsWithTt) {
-    if (p.timetable && p._count.generatedTimetables === 0) {
-      let parsed: Timetable | null = null;
-      try {
-        parsed = JSON.parse(p.timetable) as Timetable;
-      } catch {
-        parsed = null;
-      }
-      if (parsed && parsed.entries?.length > 0) {
-        await db.generatedTimetable.create({
-          data: {
-            projectId: p.id,
-            userId,
-            name: `${p.name || "Untitled"} — Run #1`,
-            engine: parsed.engine ?? "fallback",
-            timetable: p.timetable,
-            isTentative: false,
-          },
-        });
-      }
+  const missingIds = candidates
+    .filter((p) => p._count.generatedTimetables === 0)
+    .map((p) => p.id);
+
+  if (missingIds.length === 0) return;
+
+  const projectsToBackfill = await db.project.findMany({
+    where: { id: { in: missingIds } },
+    select: {
+      id: true,
+      name: true,
+      timetable: true,
+    },
+  });
+
+  for (const p of projectsToBackfill) {
+    if (!p.timetable) continue;
+    let parsed: Timetable | null = null;
+    try {
+      parsed = JSON.parse(p.timetable) as Timetable;
+    } catch {
+      parsed = null;
+    }
+    if (parsed && parsed.entries?.length > 0) {
+      const created = await db.generatedTimetable.create({
+        data: {
+          projectId: p.id,
+          userId,
+          name: `${p.name || "Untitled"} — Run #1`,
+          engine: parsed.engine ?? "fallback",
+          timetable: p.timetable,
+          isTentative: false,
+        },
+      });
+      await saveTimetableSummaryMeta(
+        created.id,
+        extractTimetableCounts(parsed)
+      ).catch(() => {});
     }
   }
 }
 
-export async function listGeneratedTimetables(
-  userId: string
-): Promise<GeneratedTimetableSummary[]> {
-  await ensureBackfilledTimetables(userId);
+interface RawTimetableSummaryDoc {
+  _id: string;
+  projectId: string;
+  name?: string;
+  engine?: string;
+  isTentative?: boolean;
+  isFinalized?: boolean;
+  finalizedAt?: unknown;
+  institutionName?: string;
+  scheduledCount?: number;
+  unassignedCount?: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  projectDoc?: Array<{ name?: string; institutionName?: string }>;
+  pendingReqs?: Array<{ _id: string }>;
+}
 
-  const rows = await db.generatedTimetable.findMany({
-    where: {
-      OR: [{ userId }, { isTentative: true }],
-    },
-    include: {
-      project: true,
-      _count: {
-        select: {
-          changeRequests: { where: { status: "pending" } },
+export async function listGeneratedTimetables(
+  userId: string,
+  projectId?: string
+): Promise<GeneratedTimetableSummary[]> {
+  if (!projectId) {
+    await ensureBackfilledTimetables(userId);
+  }
+
+  const match: Prisma.InputJsonObject = projectId
+    ? {
+        $or: [{ userId }, { isTentative: true }],
+        projectId,
+      }
+    : {
+        $or: [{ userId }, { isTentative: true }],
+      };
+
+  const raw = await db.generatedTimetable.aggregateRaw({
+    pipeline: [
+      { $match: match },
+      { $sort: { isTentative: -1, createdAt: -1 } },
+      { $project: { timetable: 0 } },
+      {
+        $lookup: {
+          from: "Project",
+          let: { pid: "$projectId" },
+          pipeline: [
+            { $match: { $expr: { $eq: ["$_id", "$$pid"] } } },
+            { $project: { name: 1, institutionName: 1 } },
+          ],
+          as: "projectDoc",
         },
       },
-    },
-    orderBy: [{ isTentative: "desc" }, { createdAt: "desc" }],
+      {
+        $lookup: {
+          from: "TimetableChangeRequest",
+          let: { tid: "$_id" },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ["$timetableId", "$$tid"] },
+                    { $eq: ["$status", "pending"] },
+                  ],
+                },
+              },
+            },
+            { $project: { _id: 1 } },
+          ],
+          as: "pendingReqs",
+        },
+      },
+    ],
   });
 
-  return rows.map((row) => {
-    const tt = JSON.parse(row.timetable) as Timetable;
-    const proj = deserializeProject(row.project, tt);
+  const docs = Array.isArray(raw)
+    ? (raw as unknown as RawTimetableSummaryDoc[])
+    : [];
+
+  // Auto-backfill cached counts once for any legacy rows missing them
+  const missingMetaIds = docs
+    .filter(
+      (d) =>
+        typeof d.scheduledCount !== "number" ||
+        typeof d.unassignedCount !== "number"
+    )
+    .map((d) => String(d._id));
+
+  const backfilledMeta = new Map<
+    string,
+    { scheduledCount: number; unassignedCount: number; institutionName?: string }
+  >();
+
+  if (missingMetaIds.length > 0) {
+    const legacyRows = await db.generatedTimetable.findMany({
+      where: { id: { in: missingMetaIds } },
+      select: { id: true, timetable: true },
+    });
+    for (const r of legacyRows) {
+      let counts = { scheduledCount: 0, unassignedCount: 0 };
+      try {
+        const parsed = JSON.parse(r.timetable) as Timetable;
+        counts = extractTimetableCounts(parsed);
+      } catch {
+        /* ignore */
+      }
+      backfilledMeta.set(r.id, counts);
+      await saveTimetableSummaryMeta(r.id, counts).catch(() => {});
+    }
+  }
+
+  return docs.map((d) => {
+    const id = String(d._id);
+    const projInfo = d.projectDoc?.[0];
+    const fallback = backfilledMeta.get(id);
+    const institutionName =
+      typeof d.institutionName === "string" && d.institutionName
+        ? d.institutionName
+        : typeof projInfo?.institutionName === "string"
+          ? projInfo.institutionName
+          : "";
+
     return {
-      id: row.id,
-      projectId: row.projectId,
-      projectName: proj.name,
-      institutionName: proj.institution.name,
-      name: row.name,
-      engine: (row.engine === "fet" ? "fet" : "fallback") as "fet" | "fallback",
-      isTentative: row.isTentative,
-      isFinalized: Boolean(row.isFinalized),
-      finalizedAt: row.finalizedAt ? row.finalizedAt.toISOString() : null,
-      timetable: tt,
-      project: proj,
-      pendingRequestsCount: row._count.changeRequests,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
+      id,
+      projectId: d.projectId,
+      projectName: projInfo?.name ?? "Untitled Project",
+      institutionName,
+      name: d.name ?? "Untitled Timetable",
+      engine: (d.engine === "fet" ? "fet" : "fallback") as "fet" | "fallback",
+      isTentative: Boolean(d.isTentative),
+      isFinalized: Boolean(d.isFinalized),
+      finalizedAt: d.finalizedAt ? parseMongoDate(d.finalizedAt) : null,
+      scheduledCount:
+        typeof d.scheduledCount === "number"
+          ? d.scheduledCount
+          : fallback?.scheduledCount ?? 0,
+      unassignedCount:
+        typeof d.unassignedCount === "number"
+          ? d.unassignedCount
+          : fallback?.unassignedCount ?? 0,
+      pendingRequestsCount: d.pendingReqs?.length ?? 0,
+      createdAt: parseMongoDate(d.createdAt),
+      updatedAt: parseMongoDate(d.updatedAt),
     };
   });
+}
+
+export async function getGeneratedTimetableDetail(
+  id: string,
+  userId: string
+): Promise<GeneratedTimetableDetail | null> {
+  const row = await db.generatedTimetable.findFirst({
+    where: {
+      id,
+      OR: [{ userId }, { isTentative: true }],
+    },
+    include: { project: true },
+  });
+  if (!row) return null;
+
+  const tt = JSON.parse(row.timetable) as Timetable;
+  const proj = deserializeProject(row.project, tt);
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    name: row.name,
+    isTentative: row.isTentative,
+    isFinalized: Boolean(row.isFinalized),
+    project: proj,
+    timetable: tt,
+  };
+}
+
+async function getTimetableSummaryById(
+  id: string
+): Promise<GeneratedTimetableSummary | null> {
+  const raw = await db.generatedTimetable.aggregateRaw({
+    pipeline: [
+      { $match: { _id: id } },
+      { $project: { timetable: 0 } },
+      {
+        $lookup: {
+          from: "Project",
+          let: { pid: "$projectId" },
+          pipeline: [
+            { $match: { $expr: { $eq: ["$_id", "$$pid"] } } },
+            { $project: { name: 1, institutionName: 1 } },
+          ],
+          as: "projectDoc",
+        },
+      },
+      {
+        $lookup: {
+          from: "TimetableChangeRequest",
+          let: { tid: "$_id" },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ["$timetableId", "$$tid"] },
+                    { $eq: ["$status", "pending"] },
+                  ],
+                },
+              },
+            },
+            { $project: { _id: 1 } },
+          ],
+          as: "pendingReqs",
+        },
+      },
+    ],
+  });
+
+  const d = Array.isArray(raw)
+    ? (raw[0] as unknown as RawTimetableSummaryDoc | undefined)
+    : undefined;
+  if (!d) return null;
+
+  const projInfo = d.projectDoc?.[0];
+  return {
+    id: String(d._id),
+    projectId: d.projectId,
+    projectName: projInfo?.name ?? "Untitled Project",
+    institutionName:
+      typeof d.institutionName === "string" && d.institutionName
+        ? d.institutionName
+        : typeof projInfo?.institutionName === "string"
+          ? projInfo.institutionName
+          : "",
+    name: d.name ?? "Untitled Timetable",
+    engine: (d.engine === "fet" ? "fet" : "fallback") as "fet" | "fallback",
+    isTentative: Boolean(d.isTentative),
+    isFinalized: Boolean(d.isFinalized),
+    finalizedAt: d.finalizedAt ? parseMongoDate(d.finalizedAt) : null,
+    scheduledCount: typeof d.scheduledCount === "number" ? d.scheduledCount : 0,
+    unassignedCount:
+      typeof d.unassignedCount === "number" ? d.unassignedCount : 0,
+    pendingRequestsCount: d.pendingReqs?.length ?? 0,
+    createdAt: parseMongoDate(d.createdAt),
+    updatedAt: parseMongoDate(d.updatedAt),
+  };
 }
 
 export async function setTentativeTimetable(
@@ -271,7 +521,11 @@ export async function setTentativeTimetable(
 ): Promise<GeneratedTimetableSummary | null> {
   const target = await db.generatedTimetable.findUnique({
     where: { id },
-    include: { project: true },
+    select: {
+      id: true,
+      projectId: true,
+      timetable: isTentative,
+    },
   });
   if (!target) return null;
 
@@ -282,52 +536,29 @@ export async function setTentativeTimetable(
     });
   }
 
-  const updated = await db.generatedTimetable.update({
+  await db.generatedTimetable.update({
     where: { id },
     data: {
       isTentative,
       isFinalized: false,
       finalizedAt: null,
     },
-    include: {
-      project: true,
-      _count: {
-        select: {
-          changeRequests: { where: { status: "pending" } },
-        },
-      },
-    },
+    select: { id: true },
   });
 
   // Sync the parent Project's active timetable when publishing as tentative
-  if (isTentative) {
+  if (isTentative && typeof target.timetable === "string") {
     await db.project.update({
-      where: { id: updated.projectId },
+      where: { id: target.projectId },
       data: {
-        timetable: updated.timetable,
+        timetable: target.timetable,
         status: "generated",
       },
+      select: { id: true },
     });
   }
 
-  const tt = JSON.parse(updated.timetable) as Timetable;
-  const proj = deserializeProject(updated.project, tt);
-  return {
-    id: updated.id,
-    projectId: updated.projectId,
-    projectName: proj.name,
-    institutionName: proj.institution.name,
-    name: updated.name,
-    engine: (updated.engine === "fet" ? "fet" : "fallback") as "fet" | "fallback",
-    isTentative: updated.isTentative,
-    isFinalized: Boolean(updated.isFinalized),
-    finalizedAt: updated.finalizedAt ? updated.finalizedAt.toISOString() : null,
-    timetable: tt,
-    project: proj,
-    pendingRequestsCount: updated._count.changeRequests,
-    createdAt: updated.createdAt.toISOString(),
-    updatedAt: updated.updatedAt.toISOString(),
-  };
+  return getTimetableSummaryById(id);
 }
 
 export async function finalizeTimetable(
@@ -336,7 +567,11 @@ export async function finalizeTimetable(
 ): Promise<GeneratedTimetableSummary | null> {
   const target = await db.generatedTimetable.findUnique({
     where: { id },
-    include: { project: true },
+    select: {
+      id: true,
+      projectId: true,
+      timetable: true,
+    },
   });
   if (!target) return null;
 
@@ -362,49 +597,26 @@ export async function finalizeTimetable(
     },
   });
 
-  const updated = await db.generatedTimetable.update({
+  await db.generatedTimetable.update({
     where: { id },
     data: {
       isTentative: true,
       isFinalized: true,
       finalizedAt: now,
     },
-    include: {
-      project: true,
-      _count: {
-        select: {
-          changeRequests: { where: { status: "pending" } },
-        },
-      },
-    },
+    select: { id: true },
   });
 
   await db.project.update({
-    where: { id: updated.projectId },
+    where: { id: target.projectId },
     data: {
-      timetable: updated.timetable,
+      timetable: target.timetable,
       status: "generated",
     },
+    select: { id: true },
   });
 
-  const tt = JSON.parse(updated.timetable) as Timetable;
-  const proj = deserializeProject(updated.project, tt);
-  return {
-    id: updated.id,
-    projectId: updated.projectId,
-    projectName: proj.name,
-    institutionName: proj.institution.name,
-    name: updated.name,
-    engine: (updated.engine === "fet" ? "fet" : "fallback") as "fet" | "fallback",
-    isTentative: updated.isTentative,
-    isFinalized: Boolean(updated.isFinalized),
-    finalizedAt: updated.finalizedAt ? updated.finalizedAt.toISOString() : null,
-    timetable: tt,
-    project: proj,
-    pendingRequestsCount: updated._count.changeRequests,
-    createdAt: updated.createdAt.toISOString(),
-    updatedAt: updated.updatedAt.toISOString(),
-  };
+  return getTimetableSummaryById(id);
 }
 
 export async function getActiveTentativeTimetable(): Promise<{
@@ -615,28 +827,80 @@ export async function listChangeRequestsForScheduler(
         OR: [{ userId }, { isTentative: true }],
       },
     },
-    include: {
+    select: {
+      id: true,
+      timetableId: true,
+      requesterId: true,
+      requesterRole: true,
+      requesterName: true,
+      resourceKind: true,
+      resourceId: true,
+      resourceLabel: true,
+      activityId: true,
+      subjectName: true,
+      fromDay: true,
+      fromHour: true,
+      fromRoom: true,
+      toDay: true,
+      toHour: true,
+      toRoom: true,
+      swapWithActivityId: true,
+      reason: true,
+      schedulerNote: true,
+      status: true,
+      resolvedAt: true,
+      createdAt: true,
+      updatedAt: true,
       timetable: {
-        include: { project: true },
+        select: {
+          name: true,
+          project: { select: { name: true } },
+        },
       },
     },
     orderBy: [{ createdAt: "desc" }],
   });
 
-  // Cache parsed timetable/project per timetableId
+  // Only fetch heavy timetable + project JSON ONCE per unique timetableId
+  // that actually has pending requests requiring live conflict evaluation.
+  const pendingTimetableIds = Array.from(
+    new Set(rows.filter((r) => r.status === "pending").map((r) => r.timetableId))
+  );
+
   const cache = new Map<string, { project: Project; timetable: Timetable }>();
+  if (pendingTimetableIds.length > 0) {
+    const ttRows = await db.generatedTimetable.findMany({
+      where: { id: { in: pendingTimetableIds } },
+      select: {
+        id: true,
+        timetable: true,
+        project: {
+          select: {
+            id: true,
+            name: true,
+            data: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
+    });
+    for (const row of ttRows) {
+      const tt = JSON.parse(row.timetable) as Timetable;
+      const proj = deserializeProject(
+        { ...row.project, timetable: null },
+        tt
+      );
+      cache.set(row.id, { project: proj, timetable: tt });
+    }
+  }
 
   const mapped = rows.map((r) => {
-    let ctx = cache.get(r.timetableId);
-    if (!ctx) {
-      const tt = JSON.parse(r.timetable.timetable) as Timetable;
-      const proj = deserializeProject(r.timetable.project, tt);
-      ctx = { project: proj, timetable: tt };
-      cache.set(r.timetableId, ctx);
-    }
+    const ctx = r.status === "pending" ? cache.get(r.timetableId) : undefined;
 
     const analysis =
-      r.status === "pending"
+      r.status === "pending" && ctx
         ? evaluateRequestConflicts(ctx.project, ctx.timetable.entries, {
             activityId: r.activityId,
             fromDay: r.fromDay,
@@ -649,7 +913,7 @@ export async function listChangeRequestsForScheduler(
         : { conflicts: undefined, staleWarning: null, swapSubjectName: null };
 
     const partnerEntry =
-      r.swapWithActivityId != null
+      r.swapWithActivityId != null && ctx
         ? ctx.timetable.entries.find((e) => e.activityId === r.swapWithActivityId)
         : null;
 
@@ -657,7 +921,7 @@ export async function listChangeRequestsForScheduler(
       id: r.id,
       timetableId: r.timetableId,
       timetableName: r.timetable.name,
-      projectName: ctx.project.name,
+      projectName: r.timetable.project.name,
       requesterId: r.requesterId,
       requesterRole: (r.requesterRole === "student" ? "student" : "teacher") as
         | "teacher"
@@ -804,13 +1068,19 @@ export async function resolveChangeRequest(params: {
     await db.generatedTimetable.update({
       where: { id: reqRow.timetableId },
       data: { timetable: serialized },
+      select: { id: true },
     });
+    await saveTimetableSummaryMeta(
+      reqRow.timetableId,
+      extractTimetableCounts(updatedTt)
+    ).catch(() => {});
 
     // Sync parent project timetable if this timetable is tentative
     if (reqRow.timetable.isTentative) {
       await db.project.update({
         where: { id: reqRow.timetable.projectId },
         data: { timetable: serialized, status: "generated" },
+        select: { id: true },
       });
     }
   }

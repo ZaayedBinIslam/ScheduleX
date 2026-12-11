@@ -18,9 +18,27 @@ async function json<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-export async function fetchProjects(): Promise<Project[]> {
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  institutionName: string;
+  status: Project["status"];
+  stats: {
+    teachers: number;
+    subjects: number;
+    activities: number;
+    rooms: number;
+    subgroups: number;
+    days: number;
+    hours: number;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function fetchProjects(): Promise<ProjectSummary[]> {
   const res = await fetch("/api/projects", { cache: "no-store" });
-  const data = await json<{ projects: Project[] }>(res);
+  const data = await json<{ projects: ProjectSummary[] }>(res);
   return data.projects;
 }
 
@@ -269,19 +287,42 @@ export interface GeneratedTimetableItem {
   isTentative: boolean;
   isFinalized: boolean;
   finalizedAt: string | null;
-  timetable: Timetable;
-  project: Project;
+  scheduledCount: number;
+  unassignedCount: number;
   pendingRequestsCount: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export async function fetchGeneratedTimetables(): Promise<
-  GeneratedTimetableItem[]
-> {
-  const res = await fetch("/api/timetables", { cache: "no-store" });
+export interface GeneratedTimetableDetail {
+  id: string;
+  projectId: string;
+  name: string;
+  isTentative: boolean;
+  isFinalized: boolean;
+  project: Project;
+  timetable: Timetable;
+}
+
+export async function fetchGeneratedTimetables(
+  projectId?: string
+): Promise<GeneratedTimetableItem[]> {
+  const url = projectId
+    ? `/api/timetables?projectId=${encodeURIComponent(projectId)}`
+    : "/api/timetables";
+  const res = await fetch(url, { cache: "no-store" });
   const data = await json<{ timetables: GeneratedTimetableItem[] }>(res);
   return data.timetables;
+}
+
+export async function fetchGeneratedTimetableDetail(
+  id: string
+): Promise<GeneratedTimetableDetail> {
+  const res = await fetch(`/api/timetables/${encodeURIComponent(id)}`, {
+    cache: "no-store",
+  });
+  const data = await json<{ timetable: GeneratedTimetableDetail }>(res);
+  return data.timetable;
 }
 
 export async function updateGeneratedTimetable(

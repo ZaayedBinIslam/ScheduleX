@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   deleteGeneratedTimetable,
+  fetchGeneratedTimetableDetail,
   fetchGeneratedTimetables,
   updateGeneratedTimetable,
   type GeneratedTimetableItem,
@@ -40,20 +41,34 @@ import { cn } from "@/lib/utils";
 import { useProjectStore } from "@/lib/store";
 
 export function SchedulerTimetablesView({
+  timetables: externalTimetables,
+  loading: externalLoading,
   onChanged,
 }: {
-  onChanged?: () => void;
+  timetables?: GeneratedTimetableItem[];
+  loading?: boolean;
+  onChanged?: () => Promise<void> | void;
 }) {
   const navigate = useNavigate();
-  const [timetables, setTimetables] = useState<GeneratedTimetableItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const isControlled = externalTimetables !== undefined;
+  const [localTimetables, setLocalTimetables] = useState<
+    GeneratedTimetableItem[]
+  >([]);
+  const [localLoading, setLocalLoading] = useState(!isControlled);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const timetables = isControlled ? externalTimetables : localTimetables;
+  const loading = isControlled ? Boolean(externalLoading) : localLoading;
+
   const load = async () => {
-    setLoading(true);
+    if (isControlled) {
+      await onChanged?.();
+      return;
+    }
+    setLocalLoading(true);
     try {
       const list = await fetchGeneratedTimetables();
-      setTimetables(list);
+      setLocalTimetables(list);
     } catch (e) {
       toast({
         title: "Failed to load timetables",
@@ -61,21 +76,27 @@ export function SchedulerTimetablesView({
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      setLocalLoading(false);
     }
   };
 
   useEffect(() => {
-    void load();
-  }, []);
+    if (!isControlled) {
+      void load();
+    }
+  }, [isControlled]);
 
   const handleToggleTentative = async (item: GeneratedTimetableItem) => {
     setBusyId(item.id);
     try {
       const nextFlag = !item.isTentative;
       await updateGeneratedTimetable(item.id, { isTentative: nextFlag });
-      await load();
-      onChanged?.();
+      if (isControlled) {
+        await onChanged?.();
+      } else {
+        await load();
+        await onChanged?.();
+      }
       // Refresh store if this project is currently loaded
       if (useProjectStore.getState().project?.id === item.projectId) {
         await useProjectStore.getState().load(item.projectId);
@@ -103,8 +124,12 @@ export function SchedulerTimetablesView({
     setBusyId(item.id);
     try {
       await updateGeneratedTimetable(item.id, { isFinalized: true });
-      await load();
-      onChanged?.();
+      if (isControlled) {
+        await onChanged?.();
+      } else {
+        await load();
+        await onChanged?.();
+      }
       if (useProjectStore.getState().project?.id === item.projectId) {
         await useProjectStore.getState().load(item.projectId);
       }
@@ -127,8 +152,10 @@ export function SchedulerTimetablesView({
     setBusyId(item.id);
     try {
       await deleteGeneratedTimetable(item.id);
-      setTimetables((prev) => prev.filter((t) => t.id !== item.id));
-      onChanged?.();
+      if (!isControlled) {
+        setLocalTimetables((prev) => prev.filter((t) => t.id !== item.id));
+      }
+      await onChanged?.();
       toast({
         title: "Timetable deleted",
         description: `"${item.name}" was removed.`,
@@ -274,8 +301,7 @@ export function SchedulerTimetablesView({
               </AlertDialog>
             )}
             <PdfDownloadMenu
-              project={activeTentative.project}
-              timetable={activeTentative.timetable}
+              loadBundle={() => fetchGeneratedTimetableDetail(activeTentative.id)}
               isTentative={!activeTentative.isFinalized}
               isFinalized={activeTentative.isFinalized}
               timetableLabel={activeTentative.name}
@@ -378,7 +404,7 @@ export function SchedulerTimetablesView({
                   <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
                     <div className="rounded-md bg-muted/50 px-2.5 py-1.5">
                       <div className="text-sm font-semibold">
-                        {item.timetable.entries.length}
+                        {item.scheduledCount}
                       </div>
                       <div className="text-[10px] uppercase text-muted-foreground">
                         Scheduled
@@ -386,7 +412,7 @@ export function SchedulerTimetablesView({
                     </div>
                     <div className="rounded-md bg-muted/50 px-2.5 py-1.5">
                       <div className="text-sm font-semibold">
-                        {item.timetable.unassigned.length}
+                        {item.unassignedCount}
                       </div>
                       <div className="text-[10px] uppercase text-muted-foreground">
                         Unassigned
@@ -479,8 +505,7 @@ export function SchedulerTimetablesView({
                     </Button>
 
                     <PdfDownloadMenu
-                      project={item.project}
-                      timetable={item.timetable}
+                      loadBundle={() => fetchGeneratedTimetableDetail(item.id)}
                       isTentative={item.isTentative && !item.isFinalized}
                       isFinalized={item.isFinalized}
                       timetableLabel={item.name}
