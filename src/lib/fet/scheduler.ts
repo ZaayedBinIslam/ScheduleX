@@ -55,16 +55,39 @@ export function fallbackSchedule(project: Project): Timetable {
     }
   }
 
-  // Room preferences
-  const activityPreferredRoom = new Map<number, string>();
-  const subjectPreferredRoom = new Map<string, string>();
+  // Room preferences (single and multi-room pools across activity/subject/tag/student/teacher)
+  const activityPreferredRooms = new Map<number, string[]>();
+  const subjectTagPreferredRooms = new Map<string, string[]>();
+  const tagPreferredRooms = new Map<string, string[]>();
+  const subjectPreferredRooms = new Map<string, string[]>();
   for (const c of project.spaceConstraints) {
     if (!c.active) continue;
     if (c.type === "ActivityPreferredRoom" && c.activityId != null && c.roomId) {
-      activityPreferredRoom.set(c.activityId, c.roomId);
-    }
-    if (c.type === "SubjectPreferredRoom" && c.subjectId && c.roomId) {
-      subjectPreferredRoom.set(c.subjectId, c.roomId);
+      activityPreferredRooms.set(c.activityId, [c.roomId]);
+    } else if (c.type === "ActivityPreferredRooms" && c.activityId != null && c.roomIds?.length) {
+      activityPreferredRooms.set(c.activityId, c.roomIds);
+    } else if (
+      c.type === "SubjectActivityTagPreferredRoom" &&
+      c.subjectId &&
+      c.activityTagId &&
+      c.roomId
+    ) {
+      subjectTagPreferredRooms.set(`${c.subjectId}::${c.activityTagId}`, [c.roomId]);
+    } else if (
+      c.type === "SubjectActivityTagPreferredRooms" &&
+      c.subjectId &&
+      c.activityTagId &&
+      c.roomIds?.length
+    ) {
+      subjectTagPreferredRooms.set(`${c.subjectId}::${c.activityTagId}`, c.roomIds);
+    } else if (c.type === "ActivityTagPreferredRoom" && c.activityTagId && c.roomId) {
+      tagPreferredRooms.set(c.activityTagId, [c.roomId]);
+    } else if (c.type === "ActivityTagPreferredRooms" && c.activityTagId && c.roomIds?.length) {
+      tagPreferredRooms.set(c.activityTagId, c.roomIds);
+    } else if (c.type === "SubjectPreferredRoom" && c.subjectId && c.roomId) {
+      subjectPreferredRooms.set(c.subjectId, [c.roomId]);
+    } else if (c.type === "SubjectPreferredRooms" && c.subjectId && c.roomIds?.length) {
+      subjectPreferredRooms.set(c.subjectId, c.roomIds);
     }
   }
 
@@ -101,8 +124,10 @@ export function fallbackSchedule(project: Project): Timetable {
       studentNa,
       roomNa,
       preferredStart,
-      activityPreferredRoom,
-      subjectPreferredRoom,
+      activityPreferredRooms,
+      subjectTagPreferredRooms,
+      tagPreferredRooms,
+      subjectPreferredRooms,
       realRooms,
       occupied
     );
@@ -141,8 +166,10 @@ function tryPlace(
   studentNa: Map<string, Set<string>>,
   roomNa: Map<string, Set<string>>,
   preferredStart: Map<number, TimeSlot>,
-  activityPreferredRoom: Map<number, string>,
-  subjectPreferredRoom: Map<string, string>,
+  activityPreferredRooms: Map<number, string[]>,
+  subjectTagPreferredRooms: Map<string, string[]>,
+  tagPreferredRooms: Map<string, string[]>,
+  subjectPreferredRooms: Map<string, string[]>,
   realRooms: { id: string; name: string; capacity: number }[],
   occupied: Occupied
 ): { entry: TimetableEntry } | null {
@@ -150,24 +177,37 @@ function tryPlace(
   const sgIds = activitySubgroups(project, a);
   const studentCount = activityStudentCount(project, a);
 
-  // Determine candidate rooms (ordered by preference)
-  const prefRoomId =
-    activityPreferredRoom.get(a.id) ??
-    (a.subject ? subjectPreferredRoom.get(a.subject) : undefined);
-  const candidateRooms = (() => {
-    const eligible = realRooms.filter((r) => r.capacity >= studentCount);
-    if (eligible.length === 0) {
-      // no room fits capacity — still try any real room (warning)
-      return realRooms;
-    }
-    if (prefRoomId) {
-      const idx = eligible.findIndex((r) => r.id === prefRoomId);
-      if (idx > 0) {
-        const [r] = eligible.splice(idx, 1);
-        return [r, ...eligible];
+  // Determine candidate rooms (ordered by preference: activity -> subject+tag -> tag -> subject)
+  const prefRoomIds = (() => {
+    const byAct = activityPreferredRooms.get(a.id);
+    if (byAct?.length) return byAct;
+    if (a.subject && a.activityTags.length) {
+      for (const tid of a.activityTags) {
+        const bySubTag = subjectTagPreferredRooms.get(`${a.subject}::${tid}`);
+        if (bySubTag?.length) return bySubTag;
       }
     }
-    return eligible;
+    for (const tid of a.activityTags) {
+      const byTag = tagPreferredRooms.get(tid);
+      if (byTag?.length) return byTag;
+    }
+    if (a.subject) {
+      const bySub = subjectPreferredRooms.get(a.subject);
+      if (bySub?.length) return bySub;
+    }
+    return null;
+  })();
+
+  const candidateRooms = (() => {
+    const eligible = realRooms.filter((r) => r.capacity >= studentCount);
+    const pool = eligible.length > 0 ? [...eligible] : [...realRooms];
+    if (prefRoomIds && prefRoomIds.length > 0) {
+      const prefSet = new Set(prefRoomIds);
+      const preferred = pool.filter((r) => prefSet.has(r.id));
+      const rest = pool.filter((r) => !prefSet.has(r.id));
+      return [...preferred, ...rest];
+    }
+    return pool;
   })();
 
   // Candidate days/hours

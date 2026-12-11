@@ -183,11 +183,16 @@ export type SpaceConstraintType =
   | "SubjectPreferredRoom"
   | "SubjectPreferredRooms"
   | "TeacherPreferredRoom"
+  | "TeacherHomeRooms"
   | "ActivityPreferredRoom"
   | "StudentsSetHomeRoom"
+  | "StudentsSetHomeRooms"
+  | "ActivityTagPreferredRoom"
+  | "ActivityTagPreferredRooms"
   // New Space Constraints
   | "ActivityPreferredRooms"
   | "SubjectActivityTagPreferredRoom"
+  | "SubjectActivityTagPreferredRooms"
   | "ActivitiesOccupyMaxDifferentRooms"
   | "ActivitiesSameRoomIfConsecutive";
 

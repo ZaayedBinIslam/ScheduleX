@@ -756,6 +756,19 @@ function parseSpaceConstraint(
         roomId: ctx.roomNameToId.get(rName),
       };
     }
+    case "ConstraintTeacherHomeRooms": {
+      const tName = text(inner, "Teacher") ?? text(inner, "Teacher_Name") ?? "";
+      const roomNames = allText(inner, "Preferred_Room");
+      const fallbackNames = roomNames.length ? roomNames : allText(inner, "Room");
+      return {
+        ...base,
+        type: "TeacherHomeRooms",
+        teacherId: ctx.teacherNameToId.get(tName),
+        roomIds: fallbackNames
+          .map((n) => ctx.roomNameToId.get(n))
+          .filter(Boolean) as string[],
+      };
+    }
     case "ConstraintStudentsSetHomeRoom": {
       const sName = text(inner, "Students") ?? "";
       const rName = text(inner, "Room") ?? "";
@@ -764,6 +777,42 @@ function parseSpaceConstraint(
         type: "StudentsSetHomeRoom",
         studentsSetId: ctx.studentNameToId.get(sName),
         roomId: ctx.roomNameToId.get(rName),
+      };
+    }
+    case "ConstraintStudentsSetHomeRooms": {
+      const sName = text(inner, "Students") ?? "";
+      const roomNames = allText(inner, "Preferred_Room");
+      const fallbackNames = roomNames.length ? roomNames : allText(inner, "Room");
+      return {
+        ...base,
+        type: "StudentsSetHomeRooms",
+        studentsSetId: ctx.studentNameToId.get(sName),
+        roomIds: fallbackNames
+          .map((n) => ctx.roomNameToId.get(n))
+          .filter(Boolean) as string[],
+      };
+    }
+    case "ConstraintActivityTagPreferredRoom": {
+      const tagName = text(inner, "Activity_Tag") ?? "";
+      const rName = text(inner, "Room") ?? "";
+      return {
+        ...base,
+        type: "ActivityTagPreferredRoom",
+        activityTagId: ctx.tagNameToId.get(tagName),
+        roomId: ctx.roomNameToId.get(rName),
+      };
+    }
+    case "ConstraintActivityTagPreferredRooms": {
+      const tagName = text(inner, "Activity_Tag") ?? "";
+      const roomNames = allText(inner, "Preferred_Room");
+      const fallbackNames = roomNames.length ? roomNames : allText(inner, "Room");
+      return {
+        ...base,
+        type: "ActivityTagPreferredRooms",
+        activityTagId: ctx.tagNameToId.get(tagName),
+        roomIds: fallbackNames
+          .map((n) => ctx.roomNameToId.get(n))
+          .filter(Boolean) as string[],
       };
     }
     case "ConstraintActivityPreferredRooms": {
@@ -796,6 +845,21 @@ function parseSpaceConstraint(
         subjectId: ctx.subjectNameToId.get(sName),
         activityTagId: ctx.tagNameToId.get(tName),
         roomId: ctx.roomNameToId.get(rName),
+      };
+    }
+    case "ConstraintSubjectActivityTagPreferredRooms": {
+      const sName = text(inner, "Subject") ?? "";
+      const tName = text(inner, "Activity_Tag") ?? "";
+      const roomNames = allText(inner, "Preferred_Room");
+      const fallbackNames = roomNames.length ? roomNames : allText(inner, "Room");
+      return {
+        ...base,
+        type: "SubjectActivityTagPreferredRooms",
+        subjectId: ctx.subjectNameToId.get(sName),
+        activityTagId: ctx.tagNameToId.get(tName),
+        roomIds: fallbackNames
+          .map((n) => ctx.roomNameToId.get(n))
+          .filter(Boolean) as string[],
       };
     }
     case "ConstraintActivitiesOccupyMaxDifferentRooms": {

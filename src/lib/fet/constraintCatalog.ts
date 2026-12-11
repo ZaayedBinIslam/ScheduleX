@@ -59,9 +59,14 @@ export const SPACE_CONSTRAINT_TITLES: Record<SpaceConstraintType, string> = {
   RoomNotAvailable: "Room not available",
   SubjectPreferredRoom: "Subject preferred room",
   SubjectPreferredRooms: "Subject preferred rooms",
+  ActivityTagPreferredRoom: "Activity tag preferred room",
+  ActivityTagPreferredRooms: "Activity tag preferred rooms",
   SubjectActivityTagPreferredRoom: "Subject + tag preferred room",
+  SubjectActivityTagPreferredRooms: "Subject + tag preferred rooms",
   TeacherPreferredRoom: "Teacher home room",
+  TeacherHomeRooms: "Teacher home rooms",
   StudentsSetHomeRoom: "Students home room",
+  StudentsSetHomeRooms: "Students home rooms",
   ActivityPreferredRoom: "Activity preferred room",
   ActivityPreferredRooms: "Activity preferred rooms",
   ActivitiesOccupyMaxDifferentRooms: "Activities max different rooms",
@@ -109,9 +114,14 @@ export const SPACE_CONSTRAINTS: ConstraintDef<SpaceConstraintType>[] = [
   // Who uses which room
   { type: "SubjectPreferredRoom", category: "Preferred rooms", label: "Subject → room", hint: "A subject should use one specific room" },
   { type: "SubjectPreferredRooms", category: "Preferred rooms", label: "Subject → rooms", hint: "A subject may use any of several rooms" },
+  { type: "ActivityTagPreferredRoom", category: "Preferred rooms", label: "Activity tag → room", hint: "Activities with a tag should use one specific room" },
+  { type: "ActivityTagPreferredRooms", category: "Preferred rooms", label: "Activity tag → rooms", hint: "Activities with a tag may use any of several rooms" },
   { type: "SubjectActivityTagPreferredRoom", category: "Preferred rooms", label: "Subject + tag → room", hint: "Narrow a subject to a room by activity tag" },
+  { type: "SubjectActivityTagPreferredRooms", category: "Preferred rooms", label: "Subject + tag → rooms", hint: "Narrow a subject to a set of rooms by activity tag" },
   { type: "TeacherPreferredRoom", category: "Preferred rooms", label: "Teacher home room", hint: "A teacher normally teaches in one room" },
+  { type: "TeacherHomeRooms", category: "Preferred rooms", label: "Teacher home rooms", hint: "A teacher normally teaches in any of several rooms" },
   { type: "StudentsSetHomeRoom", category: "Preferred rooms", label: "Students home room", hint: "A student set always uses this room" },
+  { type: "StudentsSetHomeRooms", category: "Preferred rooms", label: "Students home rooms", hint: "A student set uses any of several home rooms" },
   { type: "ActivityPreferredRoom", category: "Preferred rooms", label: "Activity → room", hint: "Lock one activity to a specific room" },
   { type: "ActivityPreferredRooms", category: "Preferred rooms", label: "Activity → rooms", hint: "Allow one activity in any of several rooms" },
 
@@ -186,6 +196,10 @@ export function newSpaceConstraintDefaults(
     case "RoomNotAvailable":
       return { notAvailableTimes: [] };
     case "SubjectPreferredRooms":
+    case "ActivityTagPreferredRooms":
+    case "SubjectActivityTagPreferredRooms":
+    case "StudentsSetHomeRooms":
+    case "TeacherHomeRooms":
     case "ActivityPreferredRooms":
       return { roomIds: [] };
     case "ActivitiesOccupyMaxDifferentRooms":

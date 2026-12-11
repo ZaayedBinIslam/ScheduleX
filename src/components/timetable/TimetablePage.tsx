@@ -225,9 +225,16 @@ export function TimetablePage() {
     // Don't drop onto itself.
     if (dragged.day === targetDay && dragged.hour === targetHour) return;
 
-    // Is the target cell occupied by another activity?
-    const target = entries.find(
-      (e) => e.day === targetDay && e.hour === targetHour && e.activityId !== dragged.activityId
+    // Only treat the drop as a swap if another card in the CURRENTLY VIEWED
+    // resource's schedule occupies (targetDay, targetHour). Searching allEntries
+    // would grab an unrelated class from another section/teacher and attempt a
+    // bogus swap with it.
+    const visibleEntries = matrix?.filtered ?? [];
+    const target = visibleEntries.find(
+      (e) =>
+        e.day === targetDay &&
+        e.hour === targetHour &&
+        e.activityId !== dragged.activityId
     );
 
     if (target) {
@@ -774,30 +781,20 @@ function TimetableMatrix({
         if (hi + activeEntry.duration > hours.length) continue;
         const h = hours[hi];
         if (activeEntry.day === d && activeEntry.hour === h) continue;
-        const occupied = allEntries.some(
+        const swapTarget = filtered.find(
           (e) =>
             e.activityId !== activeEntry.activityId &&
             e.day === d &&
             e.hour === h
         );
-        const conflicts = occupied
-          ? checkSwap(
-              project,
-              allEntries,
-              activeEntry,
-              allEntries.find(
-                (e) =>
-                  e.activityId !== activeEntry.activityId &&
-                  e.day === d &&
-                  e.hour === h
-              )!
-            )
+        const conflicts = swapTarget
+          ? checkSwap(project, allEntries, activeEntry, swapTarget)
           : checkMove(project, allEntries, activeEntry, d, h);
         if (conflicts.length === 0) ok.add(`${d}::${h}`);
       }
     }
     return ok;
-  }, [activeEntry, days, hours, allEntries, project]);
+  }, [activeEntry, days, hours, filtered, allEntries, project]);
 
   const handleDragStart = (e: DragStartEvent) => {
     setActiveId(String(e.active.id));

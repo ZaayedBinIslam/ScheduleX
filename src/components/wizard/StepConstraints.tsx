@@ -978,6 +978,27 @@ function SpaceConstraintCard({ c }: { c: SpaceConstraint }) {
         </>
       )}
 
+      {c.type === "StudentsSetHomeRooms" && (
+        <>
+          <Field label="Students">
+            <SingleSelect
+              options={studentOptions}
+              value={c.studentsSetId ?? ""}
+              onChange={(v) => update(c.id, { studentsSetId: v })}
+              placeholder="Select student set"
+            />
+          </Field>
+          <Field label="Home rooms">
+            <MultiSelect
+              options={roomOptions}
+              value={c.roomIds ?? []}
+              onChange={(v) => update(c.id, { roomIds: v })}
+              placeholder="Select rooms"
+            />
+          </Field>
+        </>
+      )}
+
       {c.type === "TeacherPreferredRoom" && (
         <>
           <Field label="Teacher">
@@ -994,6 +1015,69 @@ function SpaceConstraintCard({ c }: { c: SpaceConstraint }) {
               value={c.roomId ?? ""}
               onChange={(v) => update(c.id, { roomId: v })}
               placeholder="Select room"
+            />
+          </Field>
+        </>
+      )}
+
+      {c.type === "TeacherHomeRooms" && (
+        <>
+          <Field label="Teacher">
+            <SingleSelect
+              options={teacherOptions}
+              value={c.teacherId ?? ""}
+              onChange={(v) => update(c.id, { teacherId: v })}
+              placeholder="Select teacher"
+            />
+          </Field>
+          <Field label="Home rooms">
+            <MultiSelect
+              options={roomOptions}
+              value={c.roomIds ?? []}
+              onChange={(v) => update(c.id, { roomIds: v })}
+              placeholder="Select rooms"
+            />
+          </Field>
+        </>
+      )}
+
+      {c.type === "ActivityTagPreferredRoom" && (
+        <>
+          <Field label="Activity Tag">
+            <SingleSelect
+              options={activityTagOptions}
+              value={c.activityTagId ?? ""}
+              onChange={(v) => update(c.id, { activityTagId: v })}
+              placeholder="Select tag"
+            />
+          </Field>
+          <Field label="Preferred room">
+            <SingleSelect
+              options={roomOptions}
+              value={c.roomId ?? ""}
+              onChange={(v) => update(c.id, { roomId: v })}
+              placeholder="Select room"
+            />
+          </Field>
+        </>
+      )}
+
+      {c.type === "ActivityTagPreferredRooms" && (
+        <>
+          <Field label="Activity Tag">
+            <SingleSelect
+              options={activityTagOptions}
+              value={c.activityTagId ?? ""}
+              onChange={(v) => update(c.id, { activityTagId: v })}
+              placeholder="Select tag"
+            />
+          </Field>
+          <Field label="Preferred rooms">
+            <MultiSelect
+              options={roomOptions}
+              value={c.roomIds ?? []}
+              onChange={(v) => update(c.id, { roomIds: v })}
+              placeholder="Select rooms"
             />
           </Field>
         </>
@@ -1067,6 +1151,35 @@ function SpaceConstraintCard({ c }: { c: SpaceConstraint }) {
               value={c.roomId ?? ""}
               onChange={(v) => update(c.id, { roomId: v })}
               placeholder="Select room"
+            />
+          </Field>
+        </>
+      )}
+
+      {c.type === "SubjectActivityTagPreferredRooms" && (
+        <>
+          <Field label="Subject">
+            <SingleSelect
+              options={subjectOptions}
+              value={c.subjectId ?? ""}
+              onChange={(v) => update(c.id, { subjectId: v })}
+              placeholder="Select subject"
+            />
+          </Field>
+          <Field label="Activity Tag">
+            <SingleSelect
+              options={activityTagOptions}
+              value={c.activityTagId ?? ""}
+              onChange={(v) => update(c.id, { activityTagId: v })}
+              placeholder="Select tag"
+            />
+          </Field>
+          <Field label="Preferred rooms">
+            <MultiSelect
+              options={roomOptions}
+              value={c.roomIds ?? []}
+              onChange={(v) => update(c.id, { roomIds: v })}
+              placeholder="Select rooms"
             />
           </Field>
         </>

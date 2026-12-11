@@ -641,6 +641,21 @@ export function generateFetFile(project: Project): string {
         lines.push(`\t</ConstraintStudentsSetHomeRoom>`);
         break;
       }
+      case "StudentsSetHomeRooms": {
+        const rooms = (c.roomIds ?? []).map((id) => rName(id)).filter(Boolean);
+        if (!rooms.length) break;
+        lines.push(`\t<ConstraintStudentsSetHomeRooms>`);
+        lines.push(`\t\t<Weight_Percentage>${w}</Weight_Percentage>`);
+        lines.push(`\t\t<Students>${esc(ssName(c.studentsSetId))}</Students>`);
+        lines.push(`\t\t<Number_of_Preferred_Rooms>${rooms.length}</Number_of_Preferred_Rooms>`);
+        for (const rn of rooms) {
+          lines.push(`\t\t<Preferred_Room>${esc(rn)}</Preferred_Room>`);
+        }
+        lines.push(`\t\t<Active>true</Active>`);
+        lines.push(`\t\t<Comments></Comments>`);
+        lines.push(`\t</ConstraintStudentsSetHomeRooms>`);
+        break;
+      }
       case "TeacherPreferredRoom": {
         // FET models "this teacher always teaches here" as a home room.
         lines.push(`\t<ConstraintTeacherHomeRoom>`);
@@ -650,6 +665,49 @@ export function generateFetFile(project: Project): string {
         lines.push(`\t\t<Active>true</Active>`);
         lines.push(`\t\t<Comments></Comments>`);
         lines.push(`\t</ConstraintTeacherHomeRoom>`);
+        break;
+      }
+      case "TeacherHomeRooms": {
+        const rooms = (c.roomIds ?? []).map((id) => rName(id)).filter(Boolean);
+        if (!rooms.length) break;
+        lines.push(`\t<ConstraintTeacherHomeRooms>`);
+        lines.push(`\t\t<Weight_Percentage>${w}</Weight_Percentage>`);
+        lines.push(`\t\t<Teacher>${esc(tName(c.teacherId))}</Teacher>`);
+        lines.push(`\t\t<Number_of_Preferred_Rooms>${rooms.length}</Number_of_Preferred_Rooms>`);
+        for (const rn of rooms) {
+          lines.push(`\t\t<Preferred_Room>${esc(rn)}</Preferred_Room>`);
+        }
+        lines.push(`\t\t<Active>true</Active>`);
+        lines.push(`\t\t<Comments></Comments>`);
+        lines.push(`\t</ConstraintTeacherHomeRooms>`);
+        break;
+      }
+      case "ActivityTagPreferredRoom": {
+        const tagName = p.activityTags.find((t) => t.id === c.activityTagId)?.name ?? "";
+        if (!tagName || !rName(c.roomId)) break;
+        lines.push(`\t<ConstraintActivityTagPreferredRoom>`);
+        lines.push(`\t\t<Weight_Percentage>${w}</Weight_Percentage>`);
+        lines.push(`\t\t<Activity_Tag>${esc(tagName)}</Activity_Tag>`);
+        lines.push(`\t\t<Room>${esc(rName(c.roomId))}</Room>`);
+        lines.push(`\t\t<Active>true</Active>`);
+        lines.push(`\t\t<Comments></Comments>`);
+        lines.push(`\t</ConstraintActivityTagPreferredRoom>`);
+        break;
+      }
+      case "ActivityTagPreferredRooms": {
+        const tagName = p.activityTags.find((t) => t.id === c.activityTagId)?.name ?? "";
+        const rooms = (c.roomIds ?? []).map((id) => rName(id)).filter(Boolean);
+        if (!tagName || !rooms.length) break;
+        lines.push(`\t<ConstraintActivityTagPreferredRooms>`);
+        lines.push(`\t\t<Weight_Percentage>${w}</Weight_Percentage>`);
+        lines.push(`\t\t<Activity_Tag>${esc(tagName)}</Activity_Tag>`);
+        lines.push(`\t\t<Number_of_Preferred_Rooms>${rooms.length}</Number_of_Preferred_Rooms>`);
+        for (const rn of rooms) {
+          lines.push(`\t\t<Preferred_Room>${esc(rn)}</Preferred_Room>`);
+        }
+        lines.push(`\t\t<Active>true</Active>`);
+        lines.push(`\t\t<Comments></Comments>`);
+        lines.push(`\t</ConstraintActivityTagPreferredRooms>`);
         break;
       }
       case "ActivityPreferredRooms": {
@@ -688,6 +746,23 @@ export function generateFetFile(project: Project): string {
         lines.push(`\t\t<Active>true</Active>`);
         lines.push(`\t\t<Comments></Comments>`);
         lines.push(`\t</ConstraintSubjectActivityTagPreferredRoom>`);
+        break;
+      }
+      case "SubjectActivityTagPreferredRooms": {
+        const tagName = p.activityTags.find((t) => t.id === c.activityTagId)?.name ?? "";
+        const rooms = (c.roomIds ?? []).map((id) => rName(id)).filter(Boolean);
+        if (!sName(c.subjectId) || !tagName || !rooms.length) break;
+        lines.push(`\t<ConstraintSubjectActivityTagPreferredRooms>`);
+        lines.push(`\t\t<Weight_Percentage>${w}</Weight_Percentage>`);
+        lines.push(`\t\t<Subject>${esc(sName(c.subjectId))}</Subject>`);
+        lines.push(`\t\t<Activity_Tag>${esc(tagName)}</Activity_Tag>`);
+        lines.push(`\t\t<Number_of_Preferred_Rooms>${rooms.length}</Number_of_Preferred_Rooms>`);
+        for (const rn of rooms) {
+          lines.push(`\t\t<Preferred_Room>${esc(rn)}</Preferred_Room>`);
+        }
+        lines.push(`\t\t<Active>true</Active>`);
+        lines.push(`\t\t<Comments></Comments>`);
+        lines.push(`\t</ConstraintSubjectActivityTagPreferredRooms>`);
         break;
       }
       case "ActivitiesOccupyMaxDifferentRooms": {
