@@ -3,6 +3,8 @@ import type {
   Timetable,
   ValidationIssue,
 } from "@/lib/fet/types";
+import type { UserRole } from "@/lib/roles";
+import type { Conflict } from "@/lib/fet/timetable-utils";
 
 // Thin API client around fetch for the Next.js API routes.
 
@@ -57,6 +59,7 @@ export async function deleteProject(id: string): Promise<void> {
 
 export interface GenerateResult {
   project: Project;
+  generatedTimetableId?: string;
   engine: "fet" | "fallback";
   fetVersion?: string;
   warnings: string[];
@@ -193,4 +196,204 @@ export async function importFetFile(
     throw new Error(data?.error ?? `Import failed (${res.status})`);
   }
   return data as ImportResult;
+}
+
+// --- Admin User Management ---
+
+export interface AdminUserItem {
+  id: string;
+  name: string;
+  email: string;
+  organization: string | null;
+  role: UserRole;
+  projectsCount: number;
+  requestsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function fetchAdminUsers(): Promise<AdminUserItem[]> {
+  const res = await fetch("/api/admin/users", { cache: "no-store" });
+  const data = await json<{ users: AdminUserItem[] }>(res);
+  return data.users;
+}
+
+export async function createAdminUser(payload: {
+  name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  organization?: string;
+}): Promise<AdminUserItem> {
+  const res = await fetch("/api/admin/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await json<{ user: AdminUserItem }>(res);
+  return data.user;
+}
+
+export async function updateAdminUser(
+  id: string,
+  payload: {
+    name?: string;
+    role?: UserRole;
+    organization?: string | null;
+    password?: string;
+  }
+): Promise<AdminUserItem> {
+  const res = await fetch(`/api/admin/users/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await json<{ user: AdminUserItem }>(res);
+  return data.user;
+}
+
+export async function deleteAdminUser(id: string): Promise<void> {
+  const res = await fetch(`/api/admin/users/${id}`, { method: "DELETE" });
+  await json<{ ok: boolean }>(res);
+}
+
+// --- Generated Timetables & Tentative Assignment ---
+
+export interface GeneratedTimetableItem {
+  id: string;
+  projectId: string;
+  projectName: string;
+  institutionName: string;
+  name: string;
+  engine: "fet" | "fallback";
+  isTentative: boolean;
+  timetable: Timetable;
+  project: Project;
+  pendingRequestsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function fetchGeneratedTimetables(): Promise<
+  GeneratedTimetableItem[]
+> {
+  const res = await fetch("/api/timetables", { cache: "no-store" });
+  const data = await json<{ timetables: GeneratedTimetableItem[] }>(res);
+  return data.timetables;
+}
+
+export async function updateGeneratedTimetable(
+  id: string,
+  payload: { isTentative?: boolean; name?: string }
+): Promise<GeneratedTimetableItem | null> {
+  const res = await fetch(`/api/timetables/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await json<{ timetable?: GeneratedTimetableItem }>(res);
+  return data.timetable ?? null;
+}
+
+export async function deleteGeneratedTimetable(id: string): Promise<void> {
+  const res = await fetch(`/api/timetables/${id}`, { method: "DELETE" });
+  await json<{ ok: boolean }>(res);
+}
+
+// --- Active Tentative Timetable ---
+
+export interface TentativeTimetableBundle {
+  timetableId: string;
+  timetableName: string;
+  updatedAt: string;
+  project: Project;
+  timetable: Timetable;
+}
+
+export async function fetchTentativeTimetable(): Promise<TentativeTimetableBundle | null> {
+  const res = await fetch("/api/tentative", { cache: "no-store" });
+  const data = await json<{ tentative: TentativeTimetableBundle | null }>(res);
+  return data.tentative;
+}
+
+// --- Schedule Change Requests ---
+
+export interface ScheduleChangeRequest {
+  id: string;
+  timetableId: string;
+  timetableName?: string;
+  projectName?: string;
+  requesterId: string;
+  requesterRole: "teacher" | "student";
+  requesterName: string;
+  resourceKind: "teacher" | "student";
+  resourceId: string;
+  resourceLabel: string;
+  activityId: number;
+  subjectName: string;
+  fromDay: string;
+  fromHour: string;
+  fromRoom: string;
+  toDay: string;
+  toHour: string;
+  toRoom: string;
+  swapWithActivityId: number | null;
+  swapSubjectName?: string | null;
+  reason: string | null;
+  schedulerNote: string | null;
+  status: "pending" | "approved" | "denied";
+  liveConflicts?: Conflict[];
+  staleSlotWarning?: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function fetchChangeRequests(): Promise<ScheduleChangeRequest[]> {
+  const res = await fetch("/api/change-requests", { cache: "no-store" });
+  const data = await json<{ requests: ScheduleChangeRequest[] }>(res);
+  return data.requests;
+}
+
+export async function createChangeRequest(payload: {
+  timetableId: string;
+  resourceKind: "teacher" | "student";
+  resourceId: string;
+  resourceLabel: string;
+  activityId: number;
+  toDay: string;
+  toHour: string;
+  toRoom?: string;
+  swapWithActivityId?: number | null;
+  reason?: string;
+}): Promise<ScheduleChangeRequest> {
+  const res = await fetch("/api/change-requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await json<{ request: ScheduleChangeRequest }>(res);
+  return data.request;
+}
+
+export async function resolveChangeRequestApi(
+  id: string,
+  payload: {
+    action: "approve" | "deny";
+    schedulerNote?: string;
+    toRoom?: string;
+  }
+): Promise<ScheduleChangeRequest> {
+  const res = await fetch(`/api/change-requests/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await json<{ request: ScheduleChangeRequest }>(res);
+  return data.request;
+}
+
+export async function cancelChangeRequest(id: string): Promise<void> {
+  const res = await fetch(`/api/change-requests/${id}`, { method: "DELETE" });
+  await json<{ ok: boolean }>(res);
 }

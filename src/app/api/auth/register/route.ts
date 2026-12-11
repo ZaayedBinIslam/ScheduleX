@@ -2,15 +2,16 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import bcrypt from "bcrypt";
+import { normalizeRole } from "@/lib/roles";
 
-// The register form validates as you type, but the form is not the only way in
-// — anything can POST here — so the same rules are enforced again server-side.
 const RegisterSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   name: z.string().trim().min(1).max(200),
   password: z.string().min(8).max(200),
   organization: z.string().trim().max(200).optional(),
-  role: z.string().trim().max(100).optional(),
+  role: z
+    .enum(["admin", "scheduler", "teacher", "student", "faculty"])
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -27,10 +28,14 @@ export async function POST(request: Request) {
 
     const existingUser = await db.user.findUnique({ where: { email } });
     if (existingUser) {
-      return NextResponse.json({ error: "User already exists" }, { status: 409 });
+      return NextResponse.json(
+        { error: "User already exists" },
+        { status: 409 }
+      );
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
+    const canonicalRole = role ? normalizeRole(role) : "student";
 
     const user = await db.user.create({
       data: {
@@ -38,12 +43,10 @@ export async function POST(request: Request) {
         name,
         passwordHash,
         organization: organization || null,
-        role: role || null,
+        role: canonicalRole,
       },
     });
 
-    // Select the fields explicitly. Returning the Prisma record as-is put the
-    // bcrypt hash in the response body.
     return NextResponse.json(
       {
         user: {

@@ -5,11 +5,15 @@ import { useNavigate } from "react-router-dom";
 import {
   createProject,
   deleteProject,
+  fetchChangeRequests,
+  fetchGeneratedTimetables,
   fetchProjects,
   importFetFile,
 } from "@/lib/api";
 import type { Project } from "@/lib/fet/types";
 import { projectStats } from "@/lib/fet/validate";
+import { SchedulerTimetablesView } from "@/components/scheduler/SchedulerTimetablesView";
+import { SchedulerRequestsView } from "@/components/scheduler/SchedulerRequestsView";
 import {
   CalendarClock,
   Plus,
@@ -20,11 +24,13 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
-  BookOpen,
   Users,
   DoorOpen,
   Layers,
   Upload,
+  GitPullRequestArrow,
+  FolderKanban,
+  Radio,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -39,7 +45,11 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-export function Dashboard() {
+export function Dashboard({
+  activeTab = "projects",
+}: {
+  activeTab?: "projects" | "timetables" | "requests";
+}) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -47,14 +57,36 @@ export function Dashboard() {
   const [showCreate, setShowCreate] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+
+  const [timetablesCount, setTimetablesCount] = useState(0);
+  const [tentativeName, setTentativeName] = useState<string | null>(null);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
+
+  const refreshCounts = async () => {
+    try {
+      const [tts, reqs] = await Promise.all([
+        fetchGeneratedTimetables(),
+        fetchChangeRequests(),
+      ]);
+      setTimetablesCount(tts.length);
+      setTentativeName(tts.find((t) => t.isTentative)?.name ?? null);
+      setPendingRequestsCount(
+        reqs.filter((r) => r.status === "pending").length
+      );
+    } catch {
+      /* ignore */
+    }
+  };
 
   const refresh = async () => {
     setLoading(true);
     try {
       const list = await fetchProjects();
       setProjects(list);
+      void refreshCounts();
     } catch {
       /* ignore */
     } finally {
@@ -64,20 +96,24 @@ export function Dashboard() {
 
   useEffect(() => {
     let mounted = true;
-    void fetchProjects()
-      .then((list) => {
-        if (mounted) {
-          setProjects(list);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) setLoading(false);
-      });
+    void Promise.all([
+      fetchProjects().catch(() => [] as Project[]),
+      fetchGeneratedTimetables().catch(() => []),
+      fetchChangeRequests().catch(() => []),
+    ]).then(([projList, tts, reqs]) => {
+      if (!mounted) return;
+      setProjects(projList);
+      setTimetablesCount(tts.length);
+      setTentativeName(tts.find((t) => t.isTentative)?.name ?? null);
+      setPendingRequestsCount(
+        reqs.filter((r) => r.status === "pending").length
+      );
+      setLoading(false);
+    });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [activeTab]);
 
   const handleImport = async (file: File) => {
     setImporting(true);
@@ -96,7 +132,8 @@ export function Dashboard() {
   const handleCreate = async () => {
     setCreating(true);
     try {
-      const name = newName.trim() || `Project ${new Date().toLocaleDateString()}`;
+      const name =
+        newName.trim() || `Project ${new Date().toLocaleDateString()}`;
       const project = await createProject(name);
       navigate(`/project/${project.id}`);
     } finally {
@@ -112,65 +149,65 @@ export function Dashboard() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:py-12">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:py-10">
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-primary/5 via-background to-background p-8 sm:p-12">
+      <section className="relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-primary/5 via-background to-background p-7 sm:p-10">
         <div className="absolute right-0 top-0 -mr-16 -mt-16 h-64 w-64 rounded-full bg-primary/5 blur-3xl" />
-        <div className="relative">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
-            <CalendarClock className="h-3.5 w-3.5" />
-            University Timetable Generator
-          </div>
-          <h1 className="mt-4 max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
-            Build conflict-free university timetables with FET
-          </h1>
-          <p className="mt-3 max-w-2xl text-muted-foreground">
-            Define your institution, teachers, subjects, rooms and constraints
-            through a guided wizard. The backend generates a{" "}
-            <code className="rounded bg-muted px-1 py-0.5 text-xs">.fet</code>{" "}
-            file, runs the <strong>FET CLI</strong> engine, and returns a fully
-            interactive timetable you can fine-tune by hand.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button
-              onClick={() => setShowCreate(true)}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90"
-            >
-              <Plus className="h-4 w-4" />
-              New timetable project
-            </button>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={importing}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-background px-5 text-sm font-medium hover:bg-accent disabled:opacity-50"
-            >
-              {importing ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Upload className="h-4 w-4" />
+        <div className="relative flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
+              <CalendarClock className="h-3.5 w-3.5 text-primary" />
+              Scheduler Studio
+              {tentativeName && (
+                <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <Radio className="h-2.5 w-2.5" />
+                  Tentative Live
+                </span>
               )}
-              Import .fet file
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".fet,.xml,application/xml,text/xml"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) handleImport(f);
-                e.target.value = "";
-              }}
-            />
-            <a
-              href="https://lalescu.ro/liviu/fet/doc/en/instructions.html"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-background px-5 text-sm font-medium hover:bg-accent"
-            >
-              <BookOpen className="h-4 w-4" />
-              Read the FET instructions
-            </a>
+            </div>
+            <h1 className="mt-3 max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
+              Build, publish & govern university timetables
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+              Configure teachers, sections, rooms, and constraints via the
+              9-step wizard or import{" "}
+              <code className="rounded bg-muted px-1 py-0.5 text-xs">.fet</code>{" "}
+              files. Assign a generated run as the{" "}
+              <strong>Tentative Timetable</strong> and approve or deny change
+              requests from Teachers and Student Representatives.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button
+                onClick={() => setShowCreate(true)}
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90"
+              >
+                <Plus className="h-4 w-4" />
+                New timetable project
+              </button>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={importing}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-background px-5 text-sm font-medium hover:bg-accent disabled:opacity-50"
+              >
+                {importing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Upload className="h-4 w-4" />
+                )}
+                Import .fet file
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".fet,.xml,application/xml,text/xml"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleImport(f);
+                  e.target.value = "";
+                }}
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -185,62 +222,149 @@ export function Dashboard() {
         </div>
       )}
 
-      {/* Feature cards */}
-      <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <FeatureCard
-          icon={<Users className="h-5 w-5" />}
-          title="Teachers & subjects"
-          desc="Add teachers, subjects, activity tags and split activities."
-        />
-        <FeatureCard
-          icon={<Layers className="h-5 w-5" />}
-          title="Year › Group › Subgroup"
-          desc="Hierarchical student sets, just like FET expects."
-        />
-        <FeatureCard
-          icon={<DoorOpen className="h-5 w-5" />}
-          title="Rooms & buildings"
-          desc="Capacity-aware room allocation with availability rules."
-        />
-        <FeatureCard
-          icon={<CalendarClock className="h-5 w-5" />}
-          title="Editable result"
-          desc="Move activities between slots and re-verify conflicts instantly."
-        />
-      </section>
-
-      {/* Projects */}
-      <section className="mt-10">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">Your projects</h2>
-          <button
-            onClick={refresh}
-            className="text-sm text-muted-foreground hover:text-foreground"
+      {/* Scheduler Workspace Section Tabs */}
+      <div className="mt-7 flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <button
+          onClick={() => navigate("/")}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors",
+            activeTab === "projects"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "border border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+          )}
+        >
+          <FolderKanban className="h-4 w-4" />
+          <span>Projects & Data</span>
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-xs font-bold",
+              activeTab === "projects"
+                ? "bg-primary-foreground/20 text-primary-foreground"
+                : "bg-muted text-foreground"
+            )}
           >
-            {loading ? "Loading…" : "Refresh"}
-          </button>
-        </div>
+            {projects.length}
+          </span>
+        </button>
 
-        {loading ? (
-          <div className="flex h-40 items-center justify-center text-muted-foreground">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-            Loading projects…
-          </div>
-        ) : projects.length === 0 ? (
-          <EmptyState onCreate={() => setShowCreate(true)} />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.map((p) => (
-              <ProjectCard
-                key={p.id}
-                project={p}
-                onOpen={() => navigate(`/project/${p.id}`)}
-                onDelete={() => handleDelete(p.id)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+        <button
+          onClick={() => navigate("/timetables")}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors",
+            activeTab === "timetables"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "border border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+          )}
+        >
+          <Layers className="h-4 w-4" />
+          <span>All Timetables & Tentative</span>
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-xs font-bold",
+              activeTab === "timetables"
+                ? "bg-primary-foreground/20 text-primary-foreground"
+                : "bg-muted text-foreground"
+            )}
+          >
+            {timetablesCount}
+          </span>
+        </button>
+
+        <button
+          onClick={() => navigate("/requests")}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors",
+            activeTab === "requests"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "border border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+          )}
+        >
+          <GitPullRequestArrow className="h-4 w-4" />
+          <span>Change Requests</span>
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-xs font-bold",
+              pendingRequestsCount > 0
+                ? "bg-amber-500 text-zinc-950"
+                : activeTab === "requests"
+                  ? "bg-primary-foreground/20 text-primary-foreground"
+                  : "bg-muted text-foreground"
+            )}
+          >
+            {pendingRequestsCount}
+          </span>
+        </button>
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === "timetables" ? (
+        <div className="mt-6">
+          <SchedulerTimetablesView onChanged={refreshCounts} />
+        </div>
+      ) : activeTab === "requests" ? (
+        <div className="mt-6">
+          <SchedulerRequestsView onResolved={refreshCounts} />
+        </div>
+      ) : (
+        <>
+          {/* Feature cards */}
+          <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <FeatureCard
+              icon={<Users className="h-5 w-5" />}
+              title="Teachers & Initials"
+              desc="Define teachers, short initials (e.g. AHM), subjects, and workload caps."
+            />
+            <FeatureCard
+              icon={<Layers className="h-5 w-5" />}
+              title="Year › Group › Subgroup"
+              desc="Hierarchical student classes & sections, lossless with .fet XML."
+            />
+            <FeatureCard
+              icon={<DoorOpen className="h-5 w-5" />}
+              title="Rooms & Constraints"
+              desc="Capacity-aware room allocation and 35+ FET time/space constraints."
+            />
+            <FeatureCard
+              icon={<CalendarClock className="h-5 w-5" />}
+              title="Tentative & PDF Export"
+              desc="Publish tentative schedules, review drag requests, and export PDFs."
+            />
+          </section>
+
+          {/* Projects */}
+          <section className="mt-8">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-xl font-semibold">Your projects</h2>
+              <button
+                onClick={refresh}
+                className="text-sm text-muted-foreground hover:text-foreground"
+              >
+                {loading ? "Loading…" : "Refresh"}
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="flex h-40 items-center justify-center text-muted-foreground">
+                <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                Loading projects…
+              </div>
+            ) : projects.length === 0 ? (
+              <EmptyState onCreate={() => setShowCreate(true)} />
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {projects.map((p) => (
+                  <ProjectCard
+                    key={p.id}
+                    project={p}
+                    onOpen={() => navigate(`/project/${p.id}`)}
+                    onDelete={() => handleDelete(p.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
 
       {/* Create modal */}
       {showCreate && (
@@ -263,7 +387,7 @@ export function Dashboard() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleCreate();
               }}
-              placeholder="e.g. Fall 2025 — Engineering Dept."
+              placeholder="e.g. Fall 2026 — Engineering Dept."
               className="mt-4 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
             />
             <div className="mt-5 flex justify-end gap-2">
@@ -370,7 +494,11 @@ function ProjectCard({
       <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
           <Clock className="h-3 w-3" />
-          {updated.toLocaleDateString()} {updated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          {updated.toLocaleDateString()}{" "}
+          {updated.toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
         </span>
         <div className="flex items-center gap-1">
           <button
@@ -392,8 +520,9 @@ function ProjectCard({
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete this project?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This will permanently delete &ldquo;{project.name || "Untitled"}&rdquo;
-                  and its generated timetable. This cannot be undone.
+                  This will permanently delete &ldquo;
+                  {project.name || "Untitled"}&rdquo; and its generated
+                  timetables. This cannot be undone.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -425,7 +554,10 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 }
 
 function StatusPill({ status }: { status: Project["status"] }) {
-  const map: Record<Project["status"], { label: string; cls: string; icon: React.ReactNode }> = {
+  const map: Record<
+    Project["status"],
+    { label: string; cls: string; icon: React.ReactNode }
+  > = {
     draft: {
       label: "Draft",
       cls: "border-border bg-muted text-muted-foreground",

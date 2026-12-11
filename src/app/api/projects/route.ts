@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUserId } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { createProject, listProjects } from "@/lib/fet/projectService";
 import { newProject, type Project } from "@/lib/fet/types";
 
 export async function GET() {
-  const userId = await getSessionUserId();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireRole(["scheduler"]);
+  if (auth.error) return auth.error;
   try {
-    const projects = await listProjects(userId);
+    const projects = await listProjects(auth.user.id);
     return NextResponse.json({ projects });
   } catch (e) {
     return NextResponse.json(
@@ -20,10 +18,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const userId = await getSessionUserId();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireRole(["scheduler"]);
+  if (auth.error) return auth.error;
   try {
     const body = await req.json().catch(() => ({}));
     const name =
@@ -31,7 +27,7 @@ export async function POST(req: NextRequest) {
         ? body.name.trim()
         : "Untitled Project";
     const project: Project = newProject(name);
-    const saved = await createProject(project, userId);
+    const saved = await createProject(project, auth.user.id);
     return NextResponse.json({ project: saved }, { status: 201 });
   } catch (e) {
     return NextResponse.json(

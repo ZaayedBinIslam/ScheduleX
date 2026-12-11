@@ -2,9 +2,15 @@
 
 import { useNavigate, useParams } from "react-router-dom";
 import { useProjectStore } from "@/lib/store";
-import { saveTimetable, exportProjectUrl } from "@/lib/api";
+import {
+  saveTimetable,
+  exportProjectUrl,
+  fetchGeneratedTimetables,
+  updateGeneratedTimetable,
+} from "@/lib/api";
 import { ProjectLoadState } from "@/components/app/ProjectLoadState";
-import { useMemo, useState } from "react";
+import { PdfDownloadMenu } from "@/components/timetable/PdfDownloadMenu";
+import { useEffect, useMemo, useState } from "react";
 import {
   DndContext,
   PointerSensor,
@@ -36,6 +42,7 @@ import {
   Move,
   Lock,
   LockOpen,
+  Radio,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
@@ -91,6 +98,27 @@ export function TimetablePage() {
   const [resourceId, setResourceId] = useState<string>("");
   const [editing, setEditing] = useState<TimetableEntry | null>(null);
   const [saving, setSaving] = useState(false);
+  const [latestRecordId, setLatestRecordId] = useState<string | null>(null);
+  const [isTentative, setIsTentative] = useState(false);
+  const [togglingTentative, setTogglingTentative] = useState(false);
+
+  useEffect(() => {
+    if (!project?.id) return;
+    let mounted = true;
+    fetchGeneratedTimetables()
+      .then((list) => {
+        if (!mounted) return;
+        const forProject = list.filter((t) => t.projectId === project.id);
+        const tent = forProject.find((t) => t.isTentative);
+        const target = tent ?? forProject[0] ?? null;
+        setLatestRecordId(target?.id ?? null);
+        setIsTentative(Boolean(tent));
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [project?.id, project?.timetable?.generatedAt]);
 
   const entries = project?.timetable?.entries ?? [];
 
@@ -106,6 +134,8 @@ export function TimetablePage() {
     resourceId && resources.some((r) => r.id === resourceId)
       ? resourceId
       : resources[0]?.id ?? "";
+  const currentResourceLabel =
+    resources.find((r) => r.id === currentResource)?.label ?? currentResource;
 
   const matrix = useMemo(() => {
     if (!project) return null;
@@ -311,6 +341,69 @@ export function TimetablePage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {latestRecordId && (
+            <Button
+              variant={isTentative ? "outline" : "default"}
+              size="sm"
+              disabled={togglingTentative}
+              onClick={async () => {
+                setTogglingTentative(true);
+                try {
+                  if (dirty && project.timetable) {
+                    await saveTimetable(project, project.timetable);
+                  }
+                  const nextFlag = !isTentative;
+                  await updateGeneratedTimetable(latestRecordId, {
+                    isTentative: nextFlag,
+                  });
+                  setIsTentative(nextFlag);
+                  toast({
+                    title: nextFlag
+                      ? "Assigned as Tentative Timetable"
+                      : "Removed Tentative Status",
+                    description: nextFlag
+                      ? "Teachers and Students can now view this schedule and submit change requests."
+                      : "Unpublished from Teacher and Student portals.",
+                  });
+                } catch (e) {
+                  toast({
+                    title: "Could not update tentative status",
+                    description: (e as Error).message,
+                    variant: "destructive",
+                  });
+                } finally {
+                  setTogglingTentative(false);
+                }
+              }}
+              className={cn(
+                "gap-1.5",
+                isTentative
+                  ? "border-emerald-500/50 text-emerald-700 dark:text-emerald-300"
+                  : "bg-emerald-600 text-white hover:bg-emerald-700"
+              )}
+            >
+              {togglingTentative ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Radio className="h-3.5 w-3.5" />
+              )}
+              {isTentative ? "Tentative Active" : "Set as Tentative"}
+            </Button>
+          )}
+          <PdfDownloadMenu
+            project={project}
+            timetable={project.timetable}
+            isTentative={isTentative}
+            currentView={
+              currentResource
+                ? {
+                    kind: view,
+                    id: currentResource,
+                    label: currentResourceLabel,
+                  }
+                : null
+            }
+          />
           <a
             href={exportProjectUrl(project.id)}
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-accent"

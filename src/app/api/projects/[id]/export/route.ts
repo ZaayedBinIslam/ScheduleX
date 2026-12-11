@@ -1,29 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUserId } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { getProject } from "@/lib/fet/projectService";
 import { generateFetFile } from "@/lib/fet/generator";
 
-// GET /api/projects/[id]/export
-// Returns the project as a downloadable .fet file.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const userId = await getSessionUserId();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireRole(["scheduler"]);
+  if (auth.error) return auth.error;
   const { id } = await params;
-  const project = await getProject(id, userId);
+  const project = await getProject(id, auth.user.id);
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
   const xml = generateFetFile(project);
-  const safeName = (project.institution.name || project.name || "timetable")
-    .replace(/[^a-z0-9_-]+/gi, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 60) || "timetable";
+  const safeName =
+    (project.institution.name || project.name || "timetable")
+      .replace(/[^a-z0-9_-]+/gi, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 60) || "timetable";
 
   return new NextResponse(xml, {
     status: 200,

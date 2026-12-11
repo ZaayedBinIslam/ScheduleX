@@ -6,7 +6,9 @@ import {
   GenerationCancelledError,
   generateTimetable,
   stopGeneration,
+  updateGeneratedTimetable,
 } from "@/lib/api";
+import { toast } from "@/hooks/use-toast";
 import { ProjectLoadState } from "@/components/app/ProjectLoadState";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -25,6 +27,8 @@ import {
   Lock,
   Square,
   Ban,
+  Layers,
+  Radio,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
@@ -57,6 +61,8 @@ export function GeneratePage() {
   const [timeoutMinutes, setTimeoutMinutes] = useState<number>(initialTimeout);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [showAllWarnings, setShowAllWarnings] = useState(false);
+  const [markedTentative, setMarkedTentative] = useState(false);
+  const [settingTentative, setSettingTentative] = useState(false);
   // Briefly true between pressing stop and the request unwinding.
   const [stopping, setStopping] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -90,6 +96,7 @@ export function GeneratePage() {
     setLog("");
     setValidationIssues(null);
     setShowAllWarnings(false);
+    setMarkedTentative(false);
     setElapsedMs(0);
     setStopping(false);
 
@@ -415,6 +422,60 @@ export function GeneratePage() {
               >
                 View timetable
                 <ArrowRight className="h-4 w-4" />
+              </Button>
+              {result?.generatedTimetableId && (
+                <Button
+                  variant={markedTentative ? "outline" : "default"}
+                  disabled={settingTentative || markedTentative}
+                  onClick={async () => {
+                    if (!result.generatedTimetableId) return;
+                    setSettingTentative(true);
+                    try {
+                      await updateGeneratedTimetable(
+                        result.generatedTimetableId,
+                        { isTentative: true }
+                      );
+                      setMarkedTentative(true);
+                      toast({
+                        title: "Assigned as Tentative Timetable",
+                        description:
+                          "Teachers and Student Representatives can now view this timetable in their portals.",
+                      });
+                    } catch (e) {
+                      toast({
+                        title: "Could not set tentative",
+                        description: (e as Error).message,
+                        variant: "destructive",
+                      });
+                    } finally {
+                      setSettingTentative(false);
+                    }
+                  }}
+                  className={cn(
+                    "gap-1.5",
+                    !markedTentative &&
+                      "bg-emerald-600 text-white hover:bg-emerald-700"
+                  )}
+                >
+                  {settingTentative ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : markedTentative ? (
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  ) : (
+                    <Radio className="h-4 w-4" />
+                  )}
+                  {markedTentative
+                    ? "Tentative Timetable Active"
+                    : "Assign as Tentative"}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                onClick={() => navigate("/timetables")}
+                className="gap-1.5"
+              >
+                <Layers className="h-4 w-4" />
+                All timetables
               </Button>
               <Button variant="outline" onClick={run} className="gap-1.5">
                 <Sparkles className="h-4 w-4" />

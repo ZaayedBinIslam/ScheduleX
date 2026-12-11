@@ -25,7 +25,7 @@ import {
   ShieldCheck
 } from "lucide-react";
 
-type RoleType = "scheduler" | "admin" | "faculty" | "student";
+type RoleType = "scheduler" | "admin" | "teacher" | "student";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -475,20 +475,20 @@ export default function RegisterPage() {
                         </div>
                       </button>
 
-                      {/* Faculty role */}
+                      {/* Teacher role */}
                       <button
                         type="button"
-                        onClick={() => setRole("faculty")}
+                        onClick={() => setRole("teacher")}
                         className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center gap-1.5 ${
-                          role === "faculty"
+                          role === "teacher"
                             ? "border-primary bg-primary/5 text-primary shadow-sm"
                             : "border-border/80 bg-background/30 hover:bg-accent text-muted-foreground hover:text-foreground"
                         }`}
                       >
                         <GraduationCap className="h-5 w-5 shrink-0" />
                         <div className="flex flex-col">
-                          <span className="text-[11px] font-bold">Faculty</span>
-                          <span className="text-[8px] opacity-70">Teaches classes</span>
+                          <span className="text-[11px] font-bold">Teacher</span>
+                          <span className="text-[8px] opacity-70">Views & requests</span>
                         </div>
                       </button>
 

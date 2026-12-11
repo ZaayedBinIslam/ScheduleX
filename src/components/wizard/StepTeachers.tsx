@@ -166,9 +166,9 @@ function TeacherRow({
         <Input
           value={t.code ?? ""}
           onChange={(e) => update(t.id, { code: e.target.value || undefined })}
-          placeholder="Code"
-          title="Short code, e.g. AHM"
-          className="h-9 w-24 shrink-0"
+          placeholder="Initial (AHM)"
+          title="Teacher initial / short code (e.g. AHM) — used in Teacher Portal & PDF exports"
+          className="h-9 w-28 shrink-0 uppercase"
         />
         {ruleCount > 0 && (
           <span

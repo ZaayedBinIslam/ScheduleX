@@ -1,9 +1,32 @@
-import type { Project, TimetableEntry } from "@/lib/fet/types";
+import type { Project, Teacher, TimetableEntry } from "@/lib/fet/types";
+import { expandStudentSet } from "@/lib/fet/resolve";
 
 export interface Conflict {
   type: "teacher" | "student" | "room";
   withActivityId: number;
   message: string;
+}
+
+function expandedStudentIds(project: Project, ids: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const id of ids) {
+    out.add(id);
+    for (const leaf of expandStudentSet(project, id)) {
+      out.add(leaf);
+    }
+  }
+  return out;
+}
+
+export function entryMatchesStudentSet(
+  project: Project,
+  entryStudentIds: string[],
+  targetSetId: string
+): boolean {
+  if (entryStudentIds.includes(targetSetId)) return true;
+  const targetLeaves = expandStudentSet(project, targetSetId);
+  const entryLeaves = expandedStudentIds(project, entryStudentIds);
+  return targetLeaves.some((leaf) => entryLeaves.has(leaf));
 }
 
 // Check whether moving/placing an entry at a given day/hour/room conflicts
@@ -17,14 +40,13 @@ export function findConflicts(
   entries: TimetableEntry[]
 ): Conflict[] {
   const conflicts: Conflict[] = [];
-  const dayNames = project.days.map((d) => d.name);
   const hourNames = project.hours.map((h) => h.name);
   const startIdx = hourNames.indexOf(newHour);
   const endIdx = startIdx + entry.duration;
 
-  const slotsOverlap = (
-    e: TimetableEntry
-  ): boolean => {
+  const entryStudents = expandedStudentIds(project, entry.studentIds);
+
+  const slotsOverlap = (e: TimetableEntry): boolean => {
     const eStart = hourNames.indexOf(e.hour);
     const eEnd = eStart + e.duration;
     return e.day === newDay && eStart < endIdx && startIdx < eEnd;
@@ -33,6 +55,7 @@ export function findConflicts(
   for (const other of entries) {
     if (other.activityId === entry.activityId) continue;
     if (!slotsOverlap(other)) continue;
+
     // teacher conflict
     const sharedTeacher = other.teacherIds.some((t) =>
       entry.teacherIds.includes(t)
@@ -44,10 +67,16 @@ export function findConflicts(
         message: `Teacher clash with activity #${other.activityId} (${other.subjectName})`,
       });
     }
-    // student conflict
-    const sharedStudent = other.studentIds.some((s) =>
-      entry.studentIds.includes(s)
-    );
+
+    // hierarchical student conflict
+    const otherStudents = expandedStudentIds(project, other.studentIds);
+    let sharedStudent = false;
+    for (const s of otherStudents) {
+      if (entryStudents.has(s)) {
+        sharedStudent = true;
+        break;
+      }
+    }
     if (sharedStudent) {
       conflicts.push({
         type: "student",
@@ -55,6 +84,7 @@ export function findConflicts(
         message: `Student clash with activity #${other.activityId} (${other.subjectName})`,
       });
     }
+
     // room conflict
     if (newRoom && other.room && newRoom === other.room) {
       conflicts.push({
@@ -64,7 +94,6 @@ export function findConflicts(
       });
     }
   }
-  void dayNames;
   return conflicts;
 }
 
@@ -81,23 +110,15 @@ export function buildMatrix(
   const filtered = filter
     ? entries.filter((e) => {
         if (filter.kind === "teacher") return e.teacherIds.includes(filter.id);
-        if (filter.kind === "room") return e.room === filter.id; // by name match
-        if (filter.kind === "student") return e.studentIds.includes(filter.id);
+        if (filter.kind === "room") return e.room === filter.id;
+        if (filter.kind === "student")
+          return entryMatchesStudentSet(project, e.studentIds, filter.id);
         return true;
       })
     : entries;
 
-  // starts[hourIndex][dayIndex] = every entry beginning in that cell. It is a
-  // list because a manual move is allowed to create an overlap; the grid then
-  // stacks them in one cell rather than emitting a second <td>, which would
-  // push the remaining days one column to the right.
   const starts: TimetableEntry[][][] = hours.map(() => days.map(() => []));
-
-  // blocked[hourIndex][dayIndex] = a multi-hour entry that began in an EARLIER
-  // row reaches into this cell, so the row must not render a <td> here at all.
   const blocked: boolean[][] = hours.map(() => days.map(() => false));
-
-  // span[hourIndex][dayIndex] = rows the <td> starting here should cover.
   const span: number[][] = hours.map(() => days.map(() => 1));
 
   for (const e of filtered) {
@@ -105,14 +126,11 @@ export function buildMatrix(
     const hi = hours.indexOf(e.hour);
     if (di < 0 || hi < 0) continue;
     starts[hi][di].push(e);
-    // Never span past the end of the day, or the table grows extra rows.
     const rows = Math.max(1, Math.min(e.duration, hours.length - hi));
     span[hi][di] = Math.max(span[hi][di], rows);
     for (let k = 1; k < rows; k++) blocked[hi + k][di] = true;
   }
 
-  // An entry starting inside another entry's span cannot own a <td>. Fold it
-  // into the covering cell so the column count per row stays exact.
   for (let hi = 0; hi < hours.length; hi++) {
     for (let di = 0; di < days.length; di++) {
       if (!blocked[hi][di] || starts[hi][di].length === 0) continue;
@@ -127,8 +145,6 @@ export function buildMatrix(
     }
   }
 
-  // matrix keeps the old "first entry starting here" shape for callers that
-  // only need a quick lookup.
   const matrix: (TimetableEntry | null)[][] = starts.map((row) =>
     row.map((list) => list[0] ?? null)
   );
@@ -136,21 +152,97 @@ export function buildMatrix(
   return { days, hours, matrix, starts, blocked, span, filtered };
 }
 
-// Resource lists for the view selector.
-export function teacherResources(project: Project) {
-  return project.teachers.map((t) => ({ id: t.id, label: t.name }));
+const HONORIFIC_RE =
+  /^(dr|prof|professor|mr|mrs|ms|miss|engr|md|mst|sir|madam)\.?$/i;
+
+/**
+ * Derive a clean uppercase initial / short code for a teacher when `teacher.code`
+ * was not explicitly provided.
+ */
+export function deriveTeacherInitial(t: Teacher): string {
+  if (t.code && t.code.trim()) {
+    return t.code.trim().toUpperCase();
+  }
+  const source = (t.longName || t.name || "T").trim();
+  const tokens = source
+    .split(/[\s._-]+/)
+    .map((w) => w.replace(/[^a-zA-Z0-9]/g, ""))
+    .filter(Boolean);
+  const meaningful = tokens.filter((w) => !HONORIFIC_RE.test(w));
+  const pool = meaningful.length > 0 ? meaningful : tokens;
+
+  if (pool.length === 0) return "TCH";
+  if (pool.length === 1) {
+    return pool[0].slice(0, 3).toUpperCase();
+  }
+  return pool
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 4)
+    .toUpperCase();
 }
+
+export interface TeacherResourceItem {
+  id: string;
+  initial: string;
+  name: string;
+  label: string;
+}
+
+export function teacherResources(project: Project): TeacherResourceItem[] {
+  const seen = new Map<string, number>();
+  return project.teachers.map((t) => {
+    const base = deriveTeacherInitial(t);
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    const initial = count === 0 ? base : `${base}${count + 1}`;
+    return {
+      id: t.id,
+      initial,
+      name: t.name,
+      label: `${initial} — ${t.name}`,
+    };
+  });
+}
+
 export function roomResources(project: Project) {
   return project.rooms
     .filter((r) => !r.virtual)
     .map((r) => ({ id: r.name, label: r.name }));
 }
-export function studentResources(project: Project) {
+
+export interface StudentResourceItem {
+  id: string;
+  label: string;
+  shortName: string;
+  level: "year" | "group" | "subgroup";
+  yearName: string;
+}
+
+export function studentResources(project: Project): StudentResourceItem[] {
   return project.students.flatMap((y) => [
-    { id: y.id, label: `${y.name} (year)` },
-    ...y.groups.map((g) => ({ id: g.id, label: `${g.name} (group)` })),
+    {
+      id: y.id,
+      label: `${y.name} (Year)`,
+      shortName: y.name,
+      level: "year" as const,
+      yearName: y.name,
+    },
+    ...y.groups.map((g) => ({
+      id: g.id,
+      label: `${g.name} (Class / Group)`,
+      shortName: g.name,
+      level: "group" as const,
+      yearName: y.name,
+    })),
     ...y.groups.flatMap((g) =>
-      g.subgroups.map((sg) => ({ id: sg.id, label: sg.name }))
+      g.subgroups.map((sg) => ({
+        id: sg.id,
+        label: `${sg.name} (${g.name})`,
+        shortName: sg.name,
+        level: "subgroup" as const,
+        yearName: y.name,
+      }))
     ),
   ]);
 }
@@ -189,8 +281,6 @@ export function occupancyStats(
 // Drag-and-drop validation: move & swap
 // ---------------------------------------------------------------------------
 
-// Check if moving `entry` to (newDay, newHour) — keeping its room — is
-// conflict-free. Returns the list of conflicts (empty = ok to move).
 export function checkMove(
   project: Project,
   entries: TimetableEntry[],
@@ -202,8 +292,6 @@ export function checkMove(
   return findConflicts(project, entry, newDay, newHour, entry.room, others);
 }
 
-// Check if swapping entry A with entry B (they exchange day/hour, keeping
-// their own rooms) is conflict-free. Returns combined conflicts for both.
 export function checkSwap(
   project: Project,
   entries: TimetableEntry[],
@@ -213,7 +301,6 @@ export function checkSwap(
   const others = entries.filter(
     (e) => e.activityId !== a.activityId && e.activityId !== b.activityId
   );
-  // A goes to B's slot, B goes to A's slot.
   const aMoved: TimetableEntry = { ...a, day: b.day, hour: b.hour };
   const bMoved: TimetableEntry = { ...b, day: a.day, hour: a.hour };
   const newEntries = [...others, aMoved, bMoved];
@@ -222,7 +309,6 @@ export function checkSwap(
   return [...ca, ...cb];
 }
 
-// Apply a move: returns a new entries array with the entry relocated.
 export function applyMove(
   entries: TimetableEntry[],
   activityId: number,
@@ -234,7 +320,6 @@ export function applyMove(
   );
 }
 
-// Apply a swap: returns a new entries array where A and B exchange day/hour.
 export function applySwap(
   entries: TimetableEntry[],
   aId: number,

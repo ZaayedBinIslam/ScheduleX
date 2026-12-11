@@ -5,7 +5,8 @@ import { useEffect } from "react";
 import { useProjectStore } from "@/lib/store";
 import { CalendarClock } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { redirect } from "next/navigation";
+import { LandingPage } from "@/components/landing/LandingPage";
+import { normalizeRole } from "@/lib/roles";
 
 // Load the router-wrapped app only on the client to avoid SSR access to
 // `document`/`window` from react-router-dom's HashRouter.
@@ -27,20 +28,22 @@ export default function Home() {
   const { data: session, status } = useSession();
 
   useEffect(() => {
-    refreshFetStatus();
-  }, [refreshFetStatus]);
+    if (session?.user?.id && normalizeRole(session.user.role) === "scheduler") {
+      refreshFetStatus();
+    }
+  }, [session?.user?.id, session?.user?.role, refreshFetStatus]);
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-muted-foreground">
-        <CalendarClock className="h-8 w-8 animate-pulse text-primary" />
-        <p className="text-sm">Loading...</p>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-zinc-950 text-zinc-400">
+        <CalendarClock className="h-8 w-8 animate-pulse text-white" />
+        <p className="text-sm">Loading ScheduleX…</p>
       </div>
     );
   }
 
-  if (!session) {
-    redirect("/login");
+  if (!session || !session.user?.id) {
+    return <LandingPage />;
   }
 
   return <App />;
