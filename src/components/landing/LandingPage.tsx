@@ -220,61 +220,24 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen bg-white text-[#0A0A0A] font-sans antialiased selection:bg-[#00E560]/30 selection:text-[#0A0A0A]">
-      {/* Top Navigation Bar — Clean White Editorial Header */}
-      <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-[1240px] items-center justify-between px-5 sm:px-8">
-          <div className="flex items-center gap-10">
-            <Link
-              href="/"
-              className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[#0A0A0A]"
-            >
-              <span className="flex h-6 w-6 items-center justify-center bg-[#0A0A0A] text-white">
-                <CalendarClock className="h-3.5 w-3.5" />
-              </span>
-              <span>ScheduleX</span>
-            </Link>
+      {/* Top Navigation Bar — Clean Full-Width Editorial Header */}
+      <header className="sticky top-0 z-40 w-full border-b border-neutral-200 bg-white/95 backdrop-blur-sm">
+        <div className="flex h-16 w-full items-center justify-between px-6 sm:px-10 lg:px-14 xl:px-20">
+          <Link
+            href={session?.user ? "/welcome" : "/"}
+            className="flex items-center gap-2.5 text-[16px] font-semibold tracking-[-0.02em] text-[#0A0A0A]"
+          >
+            <span className="flex h-7 w-7 items-center justify-center bg-[#0A0A0A] text-white">
+              <CalendarClock className="h-4 w-4" />
+            </span>
+            <span>ScheduleX</span>
+          </Link>
 
-            <nav className="hidden md:flex items-center gap-6 text-[13px] text-neutral-600">
-              <a
-                href="#platform"
-                className="hover:text-[#0A0A0A] transition-colors"
-              >
-                Platform
-              </a>
-              <a
-                href="#screenshots"
-                className="hover:text-[#0A0A0A] transition-colors"
-              >
-                Screenshots
-              </a>
-              <a
-                href="#features"
-                className="hover:text-[#0A0A0A] transition-colors"
-              >
-                Features
-              </a>
-              <a
-                href="#roles"
-                className="hover:text-[#0A0A0A] transition-colors"
-              >
-                Roles
-              </a>
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <a
-              href="https://lalescu.ro/liviu/fet/doc/en/instructions.html"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden sm:inline-flex items-center px-3 py-1.5 text-[13px] text-neutral-600 hover:text-[#0A0A0A]"
-            >
-              FET Docs
-            </a>
+          <div className="flex items-center gap-2.5">
             {session?.user ? (
               <Link
                 href="/"
-                className="inline-flex h-8 items-center gap-2 bg-[#0A0A0A] px-4 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
+                className="inline-flex h-9 items-center gap-2 bg-[#0A0A0A] px-4 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
               >
                 <span>Open {signedInRole} Portal</span>
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -283,13 +246,13 @@ export function LandingPage() {
               <>
                 <Link
                   href="/login"
-                  className="inline-flex h-8 items-center border border-neutral-200 bg-[#F7F7F5] px-3.5 text-xs font-medium text-[#0A0A0A] hover:bg-neutral-200/70 transition-colors"
+                  className="inline-flex h-9 items-center border border-neutral-200 bg-[#F7F7F5] px-4 text-xs font-medium text-[#0A0A0A] hover:bg-neutral-200/70 transition-colors"
                 >
                   Log in
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex h-8 items-center bg-[#0A0A0A] px-4 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
+                  className="inline-flex h-9 items-center bg-[#0A0A0A] px-4 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
                 >
                   Get started
                 </Link>
@@ -299,48 +262,48 @@ export function LandingPage() {
         </div>
       </header>
 
-      {/* Main Architectural Rail Container */}
-      <div className="mx-auto max-w-[1240px] border-x border-neutral-200">
+      {/* Full-Width Architectural Container */}
+      <div className="w-full">
         {/* SECTION 1: HERO + ISOMETRIC ARCHITECTURAL GRAPHIC + MODULE BENTO TILES */}
-        <section id="platform" className="relative bg-white pt-12 sm:pt-16">
-          <div className="px-5 sm:px-10">
-            <h1 className="max-w-3xl text-[42px] sm:text-[58px] lg:text-[66px] font-normal tracking-[-0.04em] leading-[1.02] text-[#0A0A0A]">
+        <section id="platform" className="relative w-full bg-white pt-14 sm:pt-20">
+          <div className="px-6 sm:px-10 lg:px-14 xl:px-20">
+            <h1 className="max-w-4xl text-[44px] sm:text-[60px] lg:text-[74px] font-normal tracking-[-0.04em] leading-[1.02] text-[#0A0A0A]">
               Conflict-free scheduling
               <br />
               is built on ScheduleX
             </h1>
 
-            <p className="mt-5 max-w-md text-[15px] leading-[1.55] text-neutral-600">
+            <p className="mt-6 max-w-xl text-[16px] leading-[1.6] text-neutral-600">
               ScheduleX brings the FET solver, role-separated portals, and
               one-click PDF publishing together to power modern university
               departments.
             </p>
 
-            <div className="mt-7 flex flex-wrap items-center gap-2.5">
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
                 href={session?.user ? "/" : "/register"}
-                className="inline-flex h-10 items-center justify-between gap-6 bg-[#0A0A0A] px-4 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
+                className="inline-flex h-11 items-center justify-between gap-6 bg-[#0A0A0A] px-5 text-sm font-medium text-white hover:bg-neutral-800 transition-colors"
               >
                 <span>
                   {session?.user
                     ? `Open ${signedInRole} Portal`
                     : "Start scheduling"}
                 </span>
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-4 w-4" />
               </Link>
               <a
                 href="#screenshots"
-                className="inline-flex h-10 items-center justify-between gap-6 border border-neutral-300 bg-white px-4 text-xs font-medium text-[#0A0A0A] hover:bg-neutral-50 transition-colors"
+                className="inline-flex h-11 items-center justify-between gap-6 border border-neutral-300 bg-white px-5 text-sm font-medium text-[#0A0A0A] hover:bg-neutral-50 transition-colors"
               >
                 <span>Tour live screenshots</span>
-                <ChevronRight className="h-3.5 w-3.5 text-neutral-500" />
+                <ChevronRight className="h-4 w-4 text-neutral-500" />
               </a>
             </div>
           </div>
 
           {/* Isometric Solver Visual + Interactive Switcher Card */}
-          <div className="relative mt-8 border-t border-neutral-200 bg-[#FAFAFA] overflow-hidden">
-            <div className="relative h-[300px] sm:h-[360px] w-full">
+          <div className="relative mt-10 border-t border-neutral-200 bg-[#FAFAFA] overflow-hidden">
+            <div className="relative h-[340px] sm:h-[420px] lg:h-[460px] w-full">
               {/* Architectural Isometric SVG Canvas inspired by Baseten */}
               <svg
                 viewBox="0 0 1200 380"
@@ -541,8 +504,8 @@ export function LandingPage() {
                 </g>
               </svg>
 
-              {/* Floating Bottom-Left Numbered Spec Card (just like Baseten's 1-2-3-4 card) */}
-              <div className="absolute bottom-4 left-4 sm:bottom-6 sm:left-8 max-w-[290px] border border-neutral-200 bg-white p-4 shadow-sm">
+              {/* Floating Bottom-Left Numbered Spec Card */}
+              <div className="absolute bottom-5 left-6 sm:bottom-8 sm:left-10 lg:left-14 xl:left-20 max-w-[320px] border border-neutral-200 bg-white p-5 shadow-sm">
                 <div className="flex items-center gap-1.5 mb-2.5">
                   {HERO_SLIDES.map((_, idx) => (
                     <button
@@ -591,8 +554,8 @@ export function LandingPage() {
         </section>
 
         {/* SECTION 2: EDITORIAL MANIFESTO STATEMENT */}
-        <section className="border-t border-neutral-200 bg-white px-5 py-20 sm:px-10 sm:py-28">
-          <p className="max-w-5xl text-[24px] sm:text-[32px] lg:text-[36px] font-normal tracking-[-0.028em] leading-[1.26] text-[#0A0A0A] indent-12 sm:indent-28">
+        <section className="w-full border-t border-neutral-200 bg-white px-6 py-20 sm:px-10 sm:py-28 lg:px-14 xl:px-20">
+          <p className="max-w-6xl text-[26px] sm:text-[34px] lg:text-[42px] font-normal tracking-[-0.028em] leading-[1.24] text-[#0A0A0A] indent-12 sm:indent-28">
             Scale beyond manual spreadsheets with scheduling that is durable:
             constraints you control, tentative drafts faculty can inspect, and
             drag-and-drop period adjustments approved in one click. Engineered
@@ -603,7 +566,7 @@ export function LandingPage() {
         {/* SECTION 3: OUR PLATFORM / LIVE SOFTWARE SCREENSHOTS SHOWCASE */}
         <section
           id="screenshots"
-          className="border-t border-neutral-200 bg-[#F7F7F5] px-5 py-16 sm:px-10 sm:py-20"
+          className="w-full border-t border-neutral-200 bg-[#F7F7F5] px-6 py-16 sm:px-10 sm:py-24 lg:px-14 xl:px-20"
         >
           <div className="mb-8">
             <span className="inline-block bg-[#0A0A0A] px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
@@ -723,9 +686,9 @@ export function LandingPage() {
         {/* SECTION 4: ASYMMETRIC FEATURES + GREEN HIGHLIGHT CARD + 3-CARD ROLE GRID */}
         <section
           id="features"
-          className="border-t border-neutral-200 bg-white px-5 py-16 sm:px-10 sm:py-24"
+          className="w-full border-t border-neutral-200 bg-white px-6 py-16 sm:px-10 sm:py-24 lg:px-14 xl:px-20"
         >
-          <div className="grid gap-10 md:grid-cols-12">
+          <div className="grid gap-10 lg:gap-14 md:grid-cols-12">
             {/* Left Sticky Feature Rail */}
             <div className="md:col-span-3">
               <span className="inline-block bg-[#0A0A0A] px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
@@ -757,10 +720,10 @@ export function LandingPage() {
 
             {/* Right Feature Content + 2-Up Contrast Cards + 3-Up Role Cards */}
             <div className="md:col-span-9">
-              <h2 className="max-w-xl text-3xl sm:text-[40px] font-normal tracking-[-0.03em] leading-[1.1] text-[#0A0A0A]">
+              <h2 className="max-w-2xl text-3xl sm:text-[42px] font-normal tracking-[-0.03em] leading-[1.1] text-[#0A0A0A]">
                 {activeFeature.heading}
               </h2>
-              <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-neutral-600">
+              <p className="mt-4 max-w-2xl text-[15px] sm:text-base leading-relaxed text-neutral-600">
                 {activeFeature.lead}
               </p>
 
@@ -889,11 +852,11 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/* Isometric Domino Progression SVG (matching Baseten's pre-footer visual) */}
-          <div className="mx-auto mt-10 max-w-4xl px-6">
+          {/* Isometric Domino Progression SVG */}
+          <div className="mx-auto mt-10 max-w-6xl px-6 sm:px-10">
             <svg
               viewBox="0 0 900 150"
-              className="w-full h-28 sm:h-36"
+              className="w-full h-32 sm:h-40"
               aria-hidden="true"
             >
               {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => {
@@ -926,7 +889,7 @@ export function LandingPage() {
 
           {/* 3 Architectural Metric Columns */}
           <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-neutral-200 border-t border-neutral-200 bg-white">
-            <div className="px-8 py-8">
+            <div className="px-6 py-10 sm:px-10 lg:px-14 xl:px-20">
               <div className="font-mono text-[10px] text-neutral-400">01</div>
               <div className="mt-6 text-3xl sm:text-4xl font-normal tracking-[-0.03em] text-[#0A0A0A]">
                 35+
@@ -935,7 +898,7 @@ export function LandingPage() {
                 FET TIME & SPACE CONSTRAINTS
               </div>
             </div>
-            <div className="px-8 py-8">
+            <div className="px-6 py-10 sm:px-10 lg:px-14 xl:px-20">
               <div className="font-mono text-[10px] text-neutral-400">02</div>
               <div className="mt-6 text-3xl sm:text-4xl font-normal tracking-[-0.03em] text-[#0A0A0A]">
                 4 Roles
@@ -944,7 +907,7 @@ export function LandingPage() {
                 ADMIN · SCHEDULER · TEACHER · STUDENT
               </div>
             </div>
-            <div className="px-8 py-8">
+            <div className="px-6 py-10 sm:px-10 lg:px-14 xl:px-20">
               <div className="font-mono text-[10px] text-neutral-400">03</div>
               <div className="mt-6 text-3xl sm:text-4xl font-normal tracking-[-0.03em] text-[#0A0A0A]">
                 3 Modes
@@ -958,8 +921,8 @@ export function LandingPage() {
       </div>
 
       {/* SECTION 6: HIGH-CONTRAST BLACK ARCHITECTURAL FOOTER + GIANT WORDMARK */}
-      <footer className="bg-[#0A0A0A] text-white">
-        <div className="mx-auto max-w-[1240px] px-5 pt-14 pb-8 sm:px-10">
+      <footer className="w-full bg-[#0A0A0A] text-white">
+        <div className="w-full px-6 pt-16 pb-10 sm:px-10 lg:px-14 xl:px-20">
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             <div className="border-t-2 border-white pt-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-400">

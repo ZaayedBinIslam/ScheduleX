@@ -17,7 +17,6 @@ import {
   LogOut,
   Layers,
   GitPullRequestArrow,
-  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -101,15 +100,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex flex-col bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/70">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
-          <Link
-            to="/"
-            className="flex items-center gap-2 font-semibold tracking-tight"
+          <a
+            href="/welcome"
+            title="Go to ScheduleX Landing Page"
+            className="flex items-center gap-2 font-semibold tracking-tight hover:opacity-90 transition-opacity"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <CalendarClock className="h-4 w-4" />
             </span>
             <span className="hidden sm:inline">ScheduleX</span>
-          </Link>
+          </a>
 
           {/* Role indicator pill */}
           <span
@@ -226,14 +226,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <span className="hidden sm:inline">Dashboard</span>
               </Link>
             )}
-            <a
-              href="/welcome"
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-              title="View ScheduleX Landing Page"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Landing
-            </a>
             <button
               onClick={() => signOut({ callbackUrl: "/" })}
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium hover:bg-destructive hover:text-destructive-foreground transition-colors"
